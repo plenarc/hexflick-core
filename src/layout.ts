@@ -3,7 +3,7 @@
 import type { Dir } from "./geometry";
 
 // Entry: a plain string, a {c, sub?} character with a second-layer flick
-// map, or a {shift} trigger (base layer's u/d only).
+// map, or a {shift, cycle?} trigger (base layer's u/d only).
 export type ShiftType = "daku" | "handaku" | "small";
 
 // A sub map's keys are normally a single Dir, but may chain directions
@@ -19,7 +19,10 @@ export type Entry =
     // until this cell is actually selected, at which point compute() swaps
     // in `c` as the label too — mirroring the shift hex's hover reveal.
     | { c: string; lab?: string; hint?: boolean; sub?: SubMap }
-    | { shift: ShiftType };
+    // cycle: the layers stepped through, one per landing, before returning
+    // to base (e.g. ha: daku -> handaku -> base). Omitted = [shift], i.e. a
+    // plain base <-> shift toggle. `shift` is the first step and the hint.
+    | { shift: ShiftType; cycle?: ShiftType[] };
 
 export interface Layer {
     c: string;
@@ -53,7 +56,8 @@ export type RowKey =
     | "pn"
     | "space";
 
-const SH = (s: ShiftType): Entry => ({ shift: s });
+const SH = (s: ShiftType, ...rest: ShiftType[]): Entry =>
+    rest.length ? { shift: s, cycle: [s, ...rest] } : { shift: s };
 // Youon (small-kana digraph) layout: counter-clockwise from bottom-left.
 const Y = (c: string, ya: Entry, yu: Entry, yo: Entry): Entry => ({
     c,
@@ -171,8 +175,10 @@ export const ROWS: Record<RowKey, Row> = {
             },
             ur: "へ",
             dr: "ほ",
-            u: SH("daku"),
-            d: SH("handaku"),
+            // Both hexes share one cycle, so the nearer one always works
+            // (e.g. ぶ = down hex > dl, without crossing ひ / は).
+            u: SH("daku", "handaku"),
+            d: SH("daku", "handaku"),
         },
         daku: {
             c: "ば",
@@ -251,12 +257,22 @@ export const ROWS: Record<RowKey, Row> = {
     },
 };
 
-export const isShift = (e: Entry | undefined): e is { shift: ShiftType } =>
+export type ShiftEntry = Extract<Entry, { shift: ShiftType }>;
+
+export const isShift = (e: Entry | undefined): e is ShiftEntry =>
     e != null && typeof e === "object" && "shift" in e;
+
+// Layer to switch to on landing a shift hex: the step after the current one
+// in its cycle, base (null) after the last, the first step from anywhere else.
+export const nextShift = (e: ShiftEntry, current: ShiftType | null): ShiftType | null => {
+    const cycle = e.cycle ?? [e.shift];
+    const i = current ? cycle.indexOf(current) : -1;
+    return cycle[i + 1] ?? null;
+};
 
 // Never called with a {shift} entry in practice: shift triggers only ever
 // occur as base layer u/d fields, guarded by isShift() at every call site.
-type CharEntry = Exclude<Entry, { shift: ShiftType }>;
+type CharEntry = Exclude<Entry, ShiftEntry>;
 
 export const echar = (e: CharEntry): string => (typeof e === "string" ? e : e.c);
 

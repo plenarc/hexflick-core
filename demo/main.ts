@@ -59,7 +59,9 @@ function draw(state: State, info: ComputeResult) {
     for (const c of info.cells) {
         let cls = "";
         if (c.kind === "shift") {
-            if (state.shift === c.shiftType && state.shiftDir === c.dir) cls = "shifton";
+            // shiftDir alone identifies the active hex: ha's cycle can be on
+            // handaku while both hexes carry shiftType "daku".
+            if (state.shift && state.shiftDir === c.dir) cls = "shifton";
             else if (!state.rootDir) cls = "hint"; // mid-drill: show as a plain cell, no background
         }
         if (info.selCell === c) cls = "sel";

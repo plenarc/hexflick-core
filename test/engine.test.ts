@@ -104,7 +104,7 @@ describe("daku / handaku / small and reverting", () => {
         expect(drive("ka", ["sh:u", "c", "sh:u"]).char).toBe("か");
     });
     it("は>下>中心", () => {
-        expect(drive("ha", ["sh:d", "c"]).char).toBe("ぱ");
+        expect(drive("ha", ["sh:d", "c"]).char).toBe("ば");
     });
     it("あ>上>中心", () => {
         expect(drive("a", ["sh:u", "c"]).char).toBe("ぁ");
@@ -147,6 +147,76 @@ describe("daku / handaku / small and reverting", () => {
     });
 });
 
+// ha: both shift hexes share one daku -> handaku -> base cycle, advancing
+// on every landing. Landing twice on the same hex needs a pass over the
+// center in between (staying on a hex does not re-step it).
+describe("ha row shift cycle", () => {
+    it("は>上 is ば", () => {
+        expect(drive("ha", ["sh:u"]).char).toBe("ば");
+    });
+    it("は>上>上 is ぱ", () => {
+        expect(drive("ha", ["sh:u", "c", "sh:u"]).char).toBe("ぱ");
+    });
+    it("は>上>上>上 returns to は", () => {
+        expect(drive("ha", ["sh:u", "c", "sh:u", "c", "sh:u"]).char).toBe("は");
+    });
+    it("は>上>上>上>上 starts over at ば", () => {
+        expect(drive("ha", ["sh:u", "c", "sh:u", "c", "sh:u", "c", "sh:u"]).char).toBe("ば");
+    });
+    it("は>下 is ば", () => {
+        expect(drive("ha", ["sh:d"]).char).toBe("ば");
+    });
+    it("は>下>下 is ぱ", () => {
+        expect(drive("ha", ["sh:d", "c", "sh:d"]).char).toBe("ぱ");
+    });
+    it("は>下>下>下 returns to は", () => {
+        expect(drive("ha", ["sh:d", "c", "sh:d", "c", "sh:d"]).char).toBe("は");
+    });
+    it("は>上>下 is ぱ (switching hexes still advances the cycle)", () => {
+        expect(drive("ha", ["sh:u", "sh:d"]).char).toBe("ぱ");
+    });
+    it("は>下>上>下 returns to は", () => {
+        expect(drive("ha", ["sh:d", "sh:u", "sh:d"]).char).toBe("は");
+    });
+    it("は>上>上>中心 stays on ぱ", () => {
+        expect(drive("ha", ["sh:u", "c", "sh:u", "c"]).char).toBe("ぱ");
+    });
+    it("ぶ: は>下(nearest hex to ふ)>左下", () => {
+        expect(drive("ha", ["sh:d", "dl"]).char).toBe("ぶ");
+    });
+    it("ぷ: は>下>中心>下>左下", () => {
+        expect(drive("ha", ["sh:d", "c", "sh:d", "dl"]).char).toBe("ぷ");
+    });
+    it("ぶ via the old route still works: は>上>左下", () => {
+        expect(drive("ha", ["sh:u", "dl"]).char).toBe("ぶ");
+    });
+    it("ぴ: は>ひ>上(ば行)>上(ぱ行) re-shifts the visited root", () => {
+        expect(drive("ha", ["ul", "sh:u", "ul", "sh:u"]).char).toBe("ぴ");
+    });
+    it("the active hex is reported via shiftDir, not shiftType", () => {
+        const state = createState(ROWS.ha, 0, 0);
+        compute(state, 0, 0);
+        for (const key of ["sh:u", "c", "sh:d"]) {
+            const p = keyPos(key);
+            compute(state, p.x, p.y);
+        }
+        expect(state.shift).toBe("handaku");
+        expect(state.shiftDir).toBe("d");
+    });
+});
+
+describe("other rows keep a plain toggle", () => {
+    it("か>上>下 returns to か (no handaku step)", () => {
+        expect(drive("ka", ["sh:u", "sh:d"]).char).toBe("か");
+    });
+    it("た>上>中心>上>中心 is た", () => {
+        expect(drive("ta", ["sh:u", "c", "sh:u", "c"]).char).toBe("た");
+    });
+    it("あ>上>下 returns to あ", () => {
+        expect(drive("a", ["sh:u", "sh:d"]).char).toBe("あ");
+    });
+});
+
 describe("gairaion / nesting", () => {
     it("う訪問時点でうぇと同時にうぉも現れる(うぇを経由する必要はない)", () => {
         const r = drive("a", ["dl"]);
@@ -173,8 +243,8 @@ describe("gairaion / nesting", () => {
     it("は>濁>ぶ>左上", () => {
         expect(drive("ha", ["sh:u", "dl", "dl.ul"]).char).toBe("ぶぁ");
     });
-    it("は>半濁>ぷ>左上", () => {
-        expect(drive("ha", ["sh:d", "dl", "dl.ul"]).char).toBe("ぷぁ");
+    it("は>下>中心>下(半濁)>ぷ>左上", () => {
+        expect(drive("ha", ["sh:d", "c", "sh:d", "dl", "dl.ul"]).char).toBe("ぷぁ");
     });
     it("て>上", () => {
         expect(drive("ta", ["ur", "ur.u"]).char).toBe("てぃ");

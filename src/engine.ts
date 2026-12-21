@@ -7,6 +7,7 @@ import {
     HINT,
     isShift,
     layerOf,
+    nextShift,
     subOf,
     type Entry,
     type Row,
@@ -116,9 +117,10 @@ function curRoot(st: State): string {
 //    the finger is selected
 //  - sub (youon / gairaion) cells only appear/select once their parent
 //    cell has actually been visited
-//  - the shift hexes (center's u/d) are permanent; landing on one toggles
-//    the layer (re-shift), and that instant's selection is "current root
-//    char after the shift" (e.g. shi -> ji)
+//  - the shift hexes (center's u/d) are permanent; landing on one steps
+//    the layer along its cycle (a plain base<->shift toggle for most rows;
+//    ha cycles daku -> handaku -> base), and that instant's selection is
+//    "current root char after the shift" (e.g. shi -> ji)
 //  - moving CANCEL px+ away from the selected cell (= not over any cell)
 //    means releasing commits nothing
 function buildCells(st: State): WorkingCell[] {
@@ -167,6 +169,7 @@ function buildCells(st: State): WorkingCell[] {
                 shiftType: e.shift,
                 ch: HINT[e.shift],
                 lab: HINT[e.shift],
+                entry: e,
             });
         }
     }
@@ -231,10 +234,11 @@ export function compute(
     if (!best) throw new Error("buildCells() must return at least the center cell");
 
     if (best.kind === "shift") {
-        // Toggle: landing on the hex newly flips base<->shift; staying on
-        // it does not re-toggle (edge-detected via lastSel).
+        // Landing on the hex newly steps its cycle (flips base<->shift for
+        // a plain toggle); staying on it does not re-step (edge-detected
+        // via lastSel).
         if (state.lastSel !== best.key) {
-            state.shift = state.shift === best.shiftType ? null : (best.shiftType ?? null);
+            state.shift = isShift(best.entry) ? nextShift(best.entry, state.shift) : null;
             state.shiftDir = state.shift ? (best.dir ?? null) : null;
             cells = buildCells(state);
             best = cells.find((c) => c.key === best!.key) || best;
