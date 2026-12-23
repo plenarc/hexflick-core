@@ -223,11 +223,49 @@ function trackHold(st: State, atCenter: boolean, cfg: Config, now: number | unde
     return true;
 }
 
+// Fraction (0..1) of the way to the next mark switch while the finger
+// rests on the center, or null when not counting or no shift hex has a
+// second mark to switch to (e.g. ka).
+function holdProgress(st: State, cfg: Config, now: number | undefined): number | null {
+    if (st.holdSince == null || now == null) return null;
+    const base = st.row.base;
+    const cycles = [base.u, base.d].some((e) => isShift(e) && (e.cycle?.length ?? 1) > 1);
+    if (!cycles) return null;
+    return ((now - st.holdSince) % cfg.hold) / cfg.hold;
+}
+
+// While the finger rests on the center, each shift hex shows the char that
+// landing on it would give (ba / pa) instead of its mark (゛ / ゜), so a
+// hold-driven switch is visible as a change of the actual char. Elsewhere
+// the marks stay, so e.g. shi never previews ji.
+function previewShift(cells: Cell[], st: State): void {
+    for (const c of cells) {
+        if (c.kind !== "shift" || !c.shiftType) continue;
+        const shift = st.shift === c.shiftType ? null : c.shiftType;
+        c.lab = curRoot({ ...st, shift });
+    }
+}
+
+function centerResult(
+    st: State,
+    cells: Cell[],
+    c: Cell,
+    cancel: boolean,
+    cfg: Config,
+    now: number | undefined,
+): ComputeResult {
+    previewShift(cells, st);
+    st.lastSel = c.key;
+    return { char: c.ch, cells, selCell: c, cancel, hold: holdProgress(st, cfg, now) };
+}
+
 export interface ComputeResult {
     char: string;
     cells: Cell[];
     selCell: Cell;
     cancel: boolean;
+    // See holdProgress(); demo-side progress display for the next switch.
+    hold: number | null;
 }
 
 export function compute(
@@ -243,10 +281,7 @@ export function compute(
     if (Math.hypot(x - state.cx, y - state.cy) < cfg.th) {
         if (trackHold(state, true, cfg, now)) cells = buildCells(state);
         const c = cells.find((c) => c.kind === "center");
-        if (c) {
-            state.lastSel = c.key;
-            return { char: c.ch, cells, selCell: c, cancel: false };
-        }
+        if (c) return centerResult(state, cells, c, false, cfg, now);
     }
 
     // Nearest cell.
@@ -279,7 +314,7 @@ export function compute(
         best.ch = curRoot(state);
         best.lab = best.ch; // While held, show/commit the resolved char (ji / shi).
         state.lastSel = best.key;
-        return { char: best.ch, cells, selCell: best, cancel: bd > cfg.cancel };
+        return { char: best.ch, cells, selCell: best, cancel: bd > cfg.cancel, hold: null };
     }
 
     // Regular cell: record visit and update root.
@@ -295,6 +330,7 @@ export function compute(
     if (best.entry && typeof best.entry === "object" && "hint" in best.entry && best.entry.hint) {
         best.lab = best.ch;
     }
+    if (best.kind === "center") return centerResult(state, cells, best, bd > cfg.cancel, cfg, now);
     state.lastSel = best.key;
-    return { char: best.ch, cells, selCell: best, cancel: bd > cfg.cancel };
+    return { char: best.ch, cells, selCell: best, cancel: bd > cfg.cancel, hold: null };
 }

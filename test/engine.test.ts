@@ -37,6 +37,13 @@ function interpolate(
 // interpolated step also advances the clock by STEP_MS, like a real drag.
 const STEP_MS = 10;
 
+// Labels of the shift hexes (u, d) after driving the given keys.
+function hexLabels(rowKey: RowKey, keys: string[]): string[] {
+    return drive(rowKey, keys)
+        .cells.filter((c) => c.kind === "shift")
+        .map((c) => c.lab);
+}
+
 function drive(rowKey: RowKey, keys: string[], cfg: Config = DEFAULT_CONFIG, steps = 8) {
     const state = createState(ROWS[rowKey], 0, 0);
     let t = 0;
@@ -195,14 +202,9 @@ describe("hold to switch the shift mark", () => {
     it("holding keeps the center char: は>(300ms) is は", () => {
         expect(drive("ha", ["wait:300"]).char).toBe("は");
     });
-    it("the hex labels show the current mark: ゛ at first, ゜ after 300ms", () => {
-        const marks = (keys: string[]) =>
-            drive("ha", keys)
-                .cells.filter((c) => c.kind === "shift")
-                .map((c) => c.lab);
-        expect(marks([])).toEqual(["゛", "゛"]);
-        expect(marks(["wait:300"])).toEqual(["゜", "゜"]);
-        expect(marks(["wait:600"])).toEqual(["゛", "゛"]);
+    it("away from the center the hexes show the current mark: ひ shows ゛, (300ms)>ひ shows ゜", () => {
+        expect(hexLabels("ha", ["ul"])).toEqual(["゛", "゛"]);
+        expect(hexLabels("ha", ["wait:300", "ul"])).toEqual(["゜", "゜"]);
     });
     it("leaving the center freezes the mark: は>(300ms)>ひ>(300ms)>上 is ぴ", () => {
         expect(drive("ha", ["wait:300", "ul", "wait:300", "sh:u"]).char).toBe("ぴ");
@@ -225,6 +227,38 @@ describe("hold to switch the shift mark", () => {
     });
     it("あ>(300ms)>下 is ぁ", () => {
         expect(drive("a", ["wait:300", "sh:d"]).char).toBe("ぁ");
+    });
+});
+
+// While resting on the center, the hexes show the char landing would give.
+describe("shift hex preview and hold progress on the center", () => {
+    it("は: the hexes show ば, then ぱ after 300ms, then ば after 600ms", () => {
+        expect(hexLabels("ha", [])).toEqual(["ば", "ば"]);
+        expect(hexLabels("ha", ["wait:300"])).toEqual(["ぱ", "ぱ"]);
+        expect(hexLabels("ha", ["wait:600"])).toEqual(["ば", "ば"]);
+    });
+    it("か: the hexes show が and stay が", () => {
+        expect(hexLabels("ka", [])).toEqual(["が", "が"]);
+        expect(hexLabels("ka", ["wait:300"])).toEqual(["が", "が"]);
+    });
+    it("あ: the hexes show ぁ", () => {
+        expect(hexLabels("a", [])).toEqual(["ぁ", "ぁ"]);
+    });
+    it("は>上(ば)>中心: the hexes show は (landing toggles back)", () => {
+        expect(hexLabels("ha", ["sh:u", "c"])).toEqual(["は", "は"]);
+    });
+    it("は>上(ば)>中心>(300ms): the hexes show ぱ (switches straight to ぱ)", () => {
+        expect(hexLabels("ha", ["sh:u", "c", "wait:300"])).toEqual(["ぱ", "ぱ"]);
+    });
+    it("hold progress is the fraction to the next switch", () => {
+        expect(drive("ha", []).hold).toBe(0);
+        expect(drive("ha", ["wait:150"]).hold).toBeCloseTo(0.5);
+        expect(drive("ha", ["wait:450"]).hold).toBeCloseTo(0.5);
+    });
+    it("hold progress is null off the center, without a timestamp, and for single-mark rows", () => {
+        expect(drive("ha", ["ul"]).hold).toBeNull();
+        expect(compute(createState(ROWS.ha, 0, 0), 0, 0).hold).toBeNull();
+        expect(drive("ka", ["wait:150"]).hold).toBeNull();
     });
 });
 

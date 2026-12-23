@@ -51,13 +51,14 @@ hdEl.oninput = () => {
 
 // ===== drawing =====
 const popup = document.getElementById("popup")!;
-function addCell(ch: string, x: number, y: number, cls: string) {
+function addCell(ch: string, x: number, y: number, cls: string): HTMLElement {
     const d = document.createElement("div");
     d.className = "pcell" + (cls ? " " + cls : "") + (Array.from(ch).length >= 2 ? " two" : "");
     d.textContent = ch;
     d.style.left = x + "px";
     d.style.top = y + "px";
     popup.appendChild(d);
+    return d;
 }
 function draw(state: State, info: ComputeResult) {
     popup.querySelectorAll(".pcell").forEach((e) => e.remove());
@@ -68,10 +69,19 @@ function draw(state: State, info: ComputeResult) {
             // shiftDir alone identifies the active hex: ha's marks keep
             // flipping on hold, so shiftType may no longer match state.shift.
             if (state.shift && state.shiftDir === c.dir) cls = "shifton";
+            // On the center the hex shows the char it would give (ba / pa):
+            // full-size so a hold-driven switch is easy to see.
+            else if (info.selCell.kind === "center") cls = "preview";
             else if (!state.rootDir) cls = "hint"; // mid-drill: show as a plain cell, no background
         }
         if (info.selCell === c) cls = "sel";
-        addCell(c.lab != null ? c.lab : c.ch, c.x, c.y, cls);
+        const el = addCell(c.lab != null ? c.lab : c.ch, c.x, c.y, cls);
+        // Hold progress: the center fills up from the bottom and the shift
+        // hexes switch (ba <-> pa) when it is full.
+        if (c.kind === "center" && info.hold != null) {
+            el.classList.add("holding");
+            el.style.setProperty("--hold", info.hold * 100 + "%");
+        }
     }
 }
 
