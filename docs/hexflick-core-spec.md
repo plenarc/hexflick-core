@@ -74,7 +74,7 @@ export type Dir = 'u' | 'd' | 'ul' | 'ur' | 'dl' | 'dr';
 
 // ---- 文字テーブルのエントリ ----
 // 文字列 = その文字 / {c,sub?} = 文字+二段目 / {shift,cycle?} = シフトトリガ(baseのu,dのみ)
-// cycle = 乗るたびに進むシフト層の順番。最後の次は base に戻る。省略時は [shift] (= base ⇄ shift のトグル)
+// cycle = 中心で長押ししている間、hold ms ごとに切り替わる目印の順番(は行: 濁点 ⇄ 半濁点)。省略時は [shift] (= 目印は変わらない)
 export type Entry =
   | string
   | { c: string; lab?: string; sub?: Partial<Record<Dir, Entry>> }
@@ -93,8 +93,10 @@ export const OFF: Record<Dir, [number, number]>;
 export function pos(cx: number, cy: number, dir: Dir): { x: number; y: number };
 
 // ---- 設定（旧グローバルを注入可能に）----
-export interface Config { th: number; cancel: number; hr?: number }
-export const DEFAULT_CONFIG: Config; // { th: 26, cancel: 48 }
+export interface Config { th: number; cancel: number; hr?: number;
+  hold: number;   // 中心で長押ししたとき、シフトHEXの目印を1つ切り替えるまでの ms
+}
+export const DEFAULT_CONFIG: Config; // { th: 26, cancel: 48, hold: 300 }
 
 // ---- 入力状態（1ストローク＝1 State）----
 export interface State {
@@ -102,6 +104,8 @@ export interface State {
   shift: ShiftType | null; shiftDir: Dir | null;
   rootDir: Dir | null; visited: Set<string>;
   lastSel: string | null;
+  holdStep: number;           // 長押しで目印を切り替えた回数
+  holdSince: number | null;   // 中心での長押しを数え始めた時刻(中心にいないときは null)
 }
 export function createState(row: Row, cx: number, cy: number): State;
 
@@ -122,12 +126,14 @@ export interface ComputeResult {
   cancel: boolean;     // セルから離れすぎ = 離すと無入力
 }
 export function compute(
-  state: State, x: number, y: number, cfg?: Config
+  state: State, x: number, y: number, cfg?: Config,
+  now?: number         // 現在時刻(ms, 単調増加なら基準は任意)。省略すると目印は切り替わらない
 ): ComputeResult;
 ```
 
-- `compute` は `state` を破壊的に更新する（`shift/rootDir/visited/lastSel`）。これはプロトタイプと同じ設計。1ストロークで同一 State を使い回す。純粋性の観点では「State を明示的に受け渡す」ことで DOM 非依存を担保する（グローバル状態を持たない）。
+- `compute` は `state` を破壊的に更新する（`shift/rootDir/visited/lastSel/holdStep/holdSince`）。これはプロトタイプと同じ設計。1ストロークで同一 State を使い回す。純粋性の観点では「State を明示的に受け渡す」ことで DOM 非依存を担保する（グローバル状態を持たない）。
 - 描画側は `compute()` の返す `cells` を座標そのままに描くだけ。`cx,cy` はキー中心のスクリーン座標を demo 側が与える。
+- core は時計を持たない。長押しの判定に使う時刻 `now` は demo 側が渡す（`performance.now()` など）。指を止めている間も目印の切り替わりを見せるため、demo 側はタイマーで最後の座標のまま `compute` を呼び直して再描画する。
 
 ---
 
@@ -135,10 +141,11 @@ export function compute(
 
 1. **最近傍セル方式**: 角度ではなく、指に最も近いセルを選ぶ。中心・親セルには `CBIAS`(=8px) の距離優遇。
 2. **訪問制約**: `sub`（拗音・外来音）は親を実際に踏んだ後（`visited` に親key）だけ出現・選択可。未訪問の子座標で離すとキャンセル。
-3. **シフトHEXはサイクル**: 中心の上下にある濁点/半濁点/小のHEX。乗った瞬間だけシフト層を1つ進める（エッジ検出 `lastSel` で乗りっぱなし再切替を防ぐ）。乗っている間は結果文字（じ/し）を表示・確定。乗っていない間は目印（゛゜小）を表示。
-   - か/さ/た行（濁点）・あ/や行（小）: `base ⇄ シフト` のトグル。
-   - は行: 上HEX・下HEXとも同じ動作で、乗るたびに `濁点（ば行）→ 半濁点（ぱ行）→ なし（は行）→ 濁点 …` と進む。上下を行き来しても乗るたびに1つ進む（例: 上>下 = ぱ）。ぶ/ぷ は近い方の下HEXから左下へ動かすだけで届く。
-   - 同じHEXに続けて乗るには、一度HEXから離れる（中心などを通る）必要がある。
+3. **シフトHEXはトグル**: 中心の上下にある濁点/半濁点/小のHEX。乗った瞬間だけ `base ⇄ シフト` を切替（エッジ検出 `lastSel` で乗りっぱなし再切替を防ぐ）。切り替え先は、乗った時点でそのHEXに出ている目印の層。すでに別のシフト層にいるときは、目印の層へ直接切り替える。乗っている間は結果文字（じ/し）を表示・確定。乗っていない間は今の目印（゛゜小）を表示。
+   - **長押しで目印を切り替える**: 中心のセルを選んでいる間、`Config.hold`（初期値 300ms）たつごとに、上下HEXの目印が `濁点（゛）→ 半濁点（゜）→ 濁点 …` と切り替わる。中心の文字は変わらない。
+   - 押してすぐは上下とも濁点（゛）。すぐ上か下へ動かせば ば、300ms 止めてから動かせば ぱ。そのまま左上へ動かせば び / ぴ（他の方向も同様）。
+   - 中心を離れると目印はその時点のまま止まる。中心へ戻ってまた止めると、続きから切り替わる。
+   - 切り替え先が1つしかない行（か/さ/た行の濁点、あ/や行の小）では、時間がたっても目印は変わらない。
 4. **配置ルール**: `sub` は「中心へ戻る方向」と「隣接文字の方向」を避け外側の空きへ置く。ul コーナーの空きは dl/ul/u の3つ、など。中心セルは dedup で保護（bloom に潰させない）。
 5. **最下段制約**: 最下段キー（space/wa/pn）は d/dl/dr フリックが指で隠れて不可。これらの行に下方向エントリを持たせない（レイアウト側の制約。engine 側の特別扱いは不要）。
 6. **表示/入力の分離**: `lab`(表示) と `ch`(入力) を分離。全角空白は `ch='　', lab='␣'`、半角は `ch=' ', lab='␣'`。
@@ -181,13 +188,23 @@ export function compute(
 | か>上>中心>上(戻し) | か | false |
 | は>下>中心 | ば | false |
 | あ>上>中心 / あ>下>中心 | ぁ | false |
+| は>上>中心>上(戻し) / は>上>下 | は | false |
+| か>上>下 | か | false |
+
+### 長押しで目印を切り替える
+`(300ms)` は中心で指を止めた時間（`hold` = 300 のとき）。
+| 操作 | 期待 | cancel |
+|---|---|---|
 | は>上 / は>下 | ば | false |
-| は>上>中心>上 / は>下>中心>下 | ぱ | false |
-| は>上>中心>上>中心>上 / は>下>中心>下>中心>下 | は | false |
-| は>上>下(上下の行き来でも1つ進む) | ぱ | false |
-| は>下>左下(ぶ を近い方のHEXから) | ぶ | false |
-| は>下>中心>下>左下 | ぷ | false |
-| か>上>下(は行以外はトグルのまま) | か | false |
+| は>(300ms)>上 / は>(300ms)>下 | ぱ | false |
+| は>(600ms)>上 | ば | false |
+| は>(300ms)>下>左上 | ぴ | false |
+| は>下>左下 | ぶ | false |
+| は>(300ms)>下>左下 | ぷ | false |
+| は>(300ms)(離さず) | は | false |
+| は>(300ms)>ひ>(300ms)>上(中心の外では切り替わらない) | ぴ | false |
+| は>上(ば)>中心>(300ms)>上(目印の層へ直接切替) | ぱ | false |
+| か>(300ms)>上(目印が1つの行は変わらない) | が | false |
 | は>ふ>ふぇ>中心(戻り) | は | false |
 | は>ふ>ふぉ(=下HEX位置と同座標) | ふぉ | false |
 
@@ -201,7 +218,7 @@ export function compute(
 | う>左上 | ヴァ | false |
 | た>濁>づ>左下 | ヅァ | false |
 | は>濁>ぶ>左上 | ぶぁ | false |
-| は>下>中心>下(半濁)>ぷ>左上 | ぷぁ | false |
+| は>(300ms)>下(半濁)>ぷ>左上 | ぷぁ | false |
 | て>上 | てぃ | false |
 | と>右上 | とぅ | false |
 
@@ -243,7 +260,7 @@ export function compute(
 
 - core を import し、プロトタイプの描画・配線部分（`draw` / `start` / `move` / `end` / `abort` / PointerEvents）だけを持つ薄いUI。
 - キーボードレイアウトは 5列×4行（プロトタイプと同一）。最下段は space / wa / pn を含む。
-- 調整スライダー（TH / CANCEL）は残す。値を `compute(..., {th, cancel})` に渡す。
+- 調整スライダー（TH / CANCEL / 長押し切替）は残す。値を `compute(..., {th, cancel, hold}, now)` に渡す。
 - `touch-action: none`、`setPointerCapture` はそのまま。マウスでもタッチでも動くこと。
 - 出力欄・パスバーは demo 側の責務。
 - GitHub Pages 用に単体ビルドできること。

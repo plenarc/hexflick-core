@@ -27,13 +27,15 @@ function backspace() {
 render();
 
 // ===== tuning =====
-// th:26 / cancel:48 are the prototype's provisional defaults; the sliders
-// let real-device testing override them without touching core.
+// th:26 / cancel:48 / hold:300 are provisional defaults; the sliders let
+// real-device testing override them without touching core.
 let cfg: Config = { ...DEFAULT_CONFIG };
 const thEl = document.getElementById("th") as HTMLInputElement;
 const crEl = document.getElementById("cr") as HTMLInputElement;
+const hdEl = document.getElementById("hd") as HTMLInputElement;
 const thVal = document.getElementById("th-val")!;
 const crVal = document.getElementById("cr-val")!;
+const hdVal = document.getElementById("hd-val")!;
 thEl.oninput = () => {
     cfg = { ...cfg, th: +thEl.value };
     thVal.textContent = cfg.th + "px";
@@ -41,6 +43,10 @@ thEl.oninput = () => {
 crEl.oninput = () => {
     cfg = { ...cfg, cancel: +crEl.value };
     crVal.textContent = cfg.cancel + "px";
+};
+hdEl.oninput = () => {
+    cfg = { ...cfg, hold: +hdEl.value };
+    hdVal.textContent = cfg.hold + "ms";
 };
 
 // ===== drawing =====
@@ -59,8 +65,8 @@ function draw(state: State, info: ComputeResult) {
     for (const c of info.cells) {
         let cls = "";
         if (c.kind === "shift") {
-            // shiftDir alone identifies the active hex: ha's cycle can be on
-            // handaku while both hexes carry shiftType "daku".
+            // shiftDir alone identifies the active hex: ha's marks keep
+            // flipping on hold, so shiftType may no longer match state.shift.
             if (state.shift && state.shiftDir === c.dir) cls = "shifton";
             else if (!state.rootDir) cls = "hint"; // mid-drill: show as a plain cell, no background
         }
@@ -74,22 +80,31 @@ interface Stroke {
     state: State;
     keyEl: HTMLElement;
     info: ComputeResult;
+    x: number;
+    y: number;
+    timer: number;
 }
 let stroke: Stroke | null = null;
 
 const SHIFT_TAG: Record<string, string> = { daku: "゛", handaku: "゜", small: "小" };
+// Re-run compute() while the finger rests, so hold-driven mark flips show
+// up without a pointermove.
+const HOLD_TICK_MS = 30;
 
 function start(keyEl: HTMLElement, row: Row, cx: number, cy: number) {
     const state = createState(row, cx, cy);
     keyEl.classList.add("pressed");
-    const info = compute(state, cx, cy, cfg);
-    stroke = { state, keyEl, info };
+    const info = compute(state, cx, cy, cfg, performance.now());
+    const timer = window.setInterval(() => stroke && move(stroke.x, stroke.y), HOLD_TICK_MS);
+    stroke = { state, keyEl, info, x: cx, y: cy, timer };
     draw(state, info);
     pathBar.textContent = info.char;
 }
 function move(x: number, y: number) {
     if (!stroke) return;
-    const info = compute(stroke.state, x, y, cfg);
+    stroke.x = x;
+    stroke.y = y;
+    const info = compute(stroke.state, x, y, cfg, performance.now());
     stroke.info = info;
     popup.classList.toggle("cancel", info.cancel);
     draw(stroke.state, info);
@@ -98,6 +113,7 @@ function move(x: number, y: number) {
 }
 function end() {
     if (!stroke) return;
+    clearInterval(stroke.timer);
     if (!stroke.info.cancel) commit(stroke.info.char);
     stroke.keyEl.classList.remove("pressed");
     popup.style.display = "none";
@@ -109,6 +125,7 @@ function end() {
 }
 function abort() {
     if (!stroke) return;
+    clearInterval(stroke.timer);
     stroke.keyEl.classList.remove("pressed");
     popup.style.display = "none";
     popup.classList.remove("cancel");

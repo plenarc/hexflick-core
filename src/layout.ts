@@ -19,9 +19,10 @@ export type Entry =
     // until this cell is actually selected, at which point compute() swaps
     // in `c` as the label too — mirroring the shift hex's hover reveal.
     | { c: string; lab?: string; hint?: boolean; sub?: SubMap }
-    // cycle: the layers stepped through, one per landing, before returning
-    // to base (e.g. ha: daku -> handaku -> base). Omitted = [shift], i.e. a
-    // plain base <-> shift toggle. `shift` is the first step and the hint.
+    // cycle: the marks the hex alternates between while the finger rests
+    // on the center, one step per Config.hold ms (e.g. ha: daku <-> handaku).
+    // Omitted = [shift], i.e. the mark never changes. `shift` is the
+    // initial mark.
     | { shift: ShiftType; cycle?: ShiftType[] };
 
 export interface Layer {
@@ -175,8 +176,8 @@ export const ROWS: Record<RowKey, Row> = {
             },
             ur: "へ",
             dr: "ほ",
-            // Both hexes share one cycle, so the nearer one always works
-            // (e.g. ぶ = down hex > dl, without crossing ひ / は).
+            // Both hexes start as daku; holding on the center flips both
+            // to handaku and back, so the nearer hex always works.
             u: SH("daku", "handaku"),
             d: SH("daku", "handaku"),
         },
@@ -262,12 +263,10 @@ export type ShiftEntry = Extract<Entry, { shift: ShiftType }>;
 export const isShift = (e: Entry | undefined): e is ShiftEntry =>
     e != null && typeof e === "object" && "shift" in e;
 
-// Layer to switch to on landing a shift hex: the step after the current one
-// in its cycle, base (null) after the last, the first step from anywhere else.
-export const nextShift = (e: ShiftEntry, current: ShiftType | null): ShiftType | null => {
+// The mark a shift hex shows after `step` hold steps (see Entry.cycle).
+export const shiftMark = (e: ShiftEntry, step: number): ShiftType => {
     const cycle = e.cycle ?? [e.shift];
-    const i = current ? cycle.indexOf(current) : -1;
-    return cycle[i + 1] ?? null;
+    return cycle[step % cycle.length]!;
 };
 
 // Never called with a {shift} entry in practice: shift triggers only ever
