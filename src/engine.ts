@@ -234,13 +234,16 @@ function holdProgress(st: State, cfg: Config, now: number | undefined): number |
     return ((now - st.holdSince) % cfg.hold) / cfg.hold;
 }
 
-// While the finger rests on the center, each shift hex shows the char that
-// landing on it would give (ba / pa) instead of its mark (゛ / ゜), so a
-// hold-driven switch is visible as a change of the actual char. Elsewhere
-// the marks stay, so e.g. shi never previews ji.
+// While the finger rests on the center, a shift hex with more than one
+// mark (ha) shows the char that landing on it would give (ba / pa) instead
+// of its mark (゛ / ゜), so a hold-driven switch is visible as a change of
+// the actual char. Single-mark hexes (ka's ゛, a's 小) and every hex away
+// from the center keep the mark, so e.g. ka never previews ga.
 function previewShift(cells: Cell[], st: State): void {
     for (const c of cells) {
-        if (c.kind !== "shift" || !c.shiftType) continue;
+        if (c.kind !== "shift" || !c.shiftType || !c.dir) continue;
+        const e = st.row.base[c.dir];
+        if (!isShift(e) || (e.cycle?.length ?? 1) < 2) continue;
         const shift = st.shift === c.shiftType ? null : c.shiftType;
         c.lab = curRoot({ ...st, shift });
     }

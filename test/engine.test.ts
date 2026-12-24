@@ -237,12 +237,17 @@ describe("shift hex preview and hold progress on the center", () => {
         expect(hexLabels("ha", ["wait:300"])).toEqual(["ぱ", "ぱ"]);
         expect(hexLabels("ha", ["wait:600"])).toEqual(["ば", "ば"]);
     });
-    it("か: the hexes show が and stay が", () => {
-        expect(hexLabels("ka", [])).toEqual(["が", "が"]);
-        expect(hexLabels("ka", ["wait:300"])).toEqual(["が", "が"]);
+    it("か: single-mark hexes keep ゛ on the center (no が preview)", () => {
+        expect(hexLabels("ka", [])).toEqual(["゛", "゛"]);
+        expect(hexLabels("ka", ["wait:300"])).toEqual(["゛", "゛"]);
     });
-    it("あ: the hexes show ぁ", () => {
-        expect(hexLabels("a", [])).toEqual(["ぁ", "ぁ"]);
+    it("か>上: the hex shows が once landed on", () => {
+        expect(drive("ka", ["sh:u"]).selCell.lab).toBe("が");
+    });
+    it("さ / た keep ゛, あ keeps 小 on the center", () => {
+        expect(hexLabels("sa", [])).toEqual(["゛", "゛"]);
+        expect(hexLabels("ta", [])).toEqual(["゛", "゛"]);
+        expect(hexLabels("a", [])).toEqual(["小", "小"]);
     });
     it("は>上(ば)>中心: the hexes show は (landing toggles back)", () => {
         expect(hexLabels("ha", ["sh:u", "c"])).toEqual(["は", "は"]);
