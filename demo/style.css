@@ -169,9 +169,6 @@ body {
     z-index: 3;
     box-shadow: 0 0 0 1px var(--accent) inset;
 }
-.pcell.holding {
-    background-image: linear-gradient(to top, rgba(255, 255, 255, 0.5) var(--hold), transparent var(--hold));
-}
 #popup.cancel .pcell {
     opacity: 0.4;
 }

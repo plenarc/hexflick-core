@@ -3,7 +3,8 @@
 import type { Dir } from "./geometry";
 
 // Entry: a plain string, a {c, sub?} character with a second-layer flick
-// map, or a {shift, cycle?} trigger (base layer's u/d only).
+// map, or a {shift} trigger: a shift hex (base layer's u/d) or a ★ hex
+// inside a sub map (see HS below).
 export type ShiftType = "daku" | "handaku" | "small";
 
 // A sub map's keys are normally a single Dir, but may chain directions
@@ -19,11 +20,9 @@ export type Entry =
     // until this cell is actually selected, at which point compute() swaps
     // in `c` as the label too — mirroring the shift hex's hover reveal.
     | { c: string; lab?: string; hint?: boolean; sub?: SubMap }
-    // cycle: the layers the hex alternates between while the finger rests
-    // on it, one step per Config.hold ms (e.g. ha: daku <-> handaku).
-    // Omitted = [shift], i.e. no cycling. `shift` is the mark and the
-    // layer a landing switches to.
-    | { shift: ShiftType; cycle?: ShiftType[] };
+    // outer: on a shift hex, the layer of the ★ hex that appears just
+    // outside it while that hex's shift is on (ha: ba -> ★pa above it).
+    | { shift: ShiftType; outer?: ShiftType };
 
 export interface Layer {
     c: string;
@@ -57,12 +56,23 @@ export type RowKey =
     | "pn"
     | "space";
 
-const SH = (s: ShiftType, ...rest: ShiftType[]): Entry =>
-    rest.length ? { shift: s, cycle: [s, ...rest] } : { shift: s };
+const SH = (s: ShiftType, outer?: ShiftType): Entry => (outer ? { shift: s, outer } : { shift: s });
+// ★ hex: placed in a voiced char's sub map, it appears once that char is
+// visited and switches to the handaku layer (be -> ★pe).
+const HS: Entry = { shift: "handaku" };
 // Youon (small-kana digraph) layout: counter-clockwise from bottom-left.
 const Y = (c: string, ya: Entry, yu: Entry, yo: Entry): Entry => ({
     c,
     sub: { dl: ya, ul: yu, u: yo },
+});
+
+// Fu and its gairaion: fu shows only a virtual fu at its dl (release there
+// = fu); fa/fi/fe/fo appear around the virtual fu once it is visited, so a
+// straight drag from fu toward fi cannot slip into fa first, and fo no
+// longer sits on the down shift hex.
+const F = (c: string, a: string, i: string, e: string, o: string, extra: SubMap = {}): Entry => ({
+    c,
+    sub: { dl: { c, sub: { u: a, ul: i, dl: e, d: o } }, ...extra },
 });
 
 export const HINT: Record<ShiftType, string> = {
@@ -170,36 +180,30 @@ export const ROWS: Record<RowKey, Row> = {
         base: {
             c: "は",
             ul: Y("ひ", "ひゃ", "ひゅ", "ひょ"),
-            dl: {
-                c: "ふ",
-                sub: { ul: "ふぁ", dl: "ふぃ", d: "ふぇ", dr: "ふぉ" },
-            },
+            dl: F("ふ", "ふぁ", "ふぃ", "ふぇ", "ふぉ"),
             ur: "へ",
             dr: "ほ",
-            // Both hexes land as daku and flip to handaku and back while
-            // held, so the nearer hex always works.
+            // Both hexes shift to daku; a ★ for handaku then appears just
+            // outside the hex that was used.
             u: SH("daku", "handaku"),
             d: SH("daku", "handaku"),
         },
+        // Each voiced char outside the hexes carries a ★ on its outer side
+        // (bu: below it, as its outer side is the virtual bu). The handaku
+        // layer keeps the same ★s so the finger stays on one after switching.
         daku: {
             c: "ば",
             ul: Y("び", "びゃ", "びゅ", "びょ"),
-            dl: {
-                c: "ぶ",
-                sub: { ul: "ぶぁ", dl: "ぶぃ", d: "ぶぇ", dr: "ぶぉ" },
-            },
-            ur: "べ",
-            dr: "ぼ",
+            dl: F("ぶ", "ぶぁ", "ぶぃ", "ぶぇ", "ぶぉ", { d: HS }),
+            ur: { c: "べ", sub: { ur: HS } },
+            dr: { c: "ぼ", sub: { dr: HS } },
         },
         handaku: {
             c: "ぱ",
             ul: Y("ぴ", "ぴゃ", "ぴゅ", "ぴょ"),
-            dl: {
-                c: "ぷ",
-                sub: { ul: "ぷぁ", dl: "ぷぃ", d: "ぷぇ", dr: "ぷぉ" },
-            },
-            ur: "ぺ",
-            dr: "ぽ",
+            dl: F("ぷ", "ぷぁ", "ぷぃ", "ぷぇ", "ぷぉ", { d: HS }),
+            ur: { c: "ぺ", sub: { ur: HS } },
+            dr: { c: "ぽ", sub: { dr: HS } },
         },
     },
     ma: {
@@ -263,14 +267,8 @@ export type ShiftEntry = Extract<Entry, { shift: ShiftType }>;
 export const isShift = (e: Entry | undefined): e is ShiftEntry =>
     e != null && typeof e === "object" && "shift" in e;
 
-// The layer a cycling shift hex is on after `step` hold steps (see Entry.cycle).
-export const shiftMark = (e: ShiftEntry, step: number): ShiftType => {
-    const cycle = e.cycle ?? [e.shift];
-    return cycle[step % cycle.length]!;
-};
-
-// Never called with a {shift} entry in practice: shift triggers only ever
-// occur as base layer u/d fields, guarded by isShift() at every call site.
+// Never called with a {shift} entry in practice: every call site guards
+// with isShift() first.
 type CharEntry = Exclude<Entry, ShiftEntry>;
 
 export const echar = (e: CharEntry): string => (typeof e === "string" ? e : e.c);

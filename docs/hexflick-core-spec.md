@@ -73,12 +73,13 @@ hexflick-core/
 export type Dir = 'u' | 'd' | 'ul' | 'ur' | 'dl' | 'dr';
 
 // ---- 文字テーブルのエントリ ----
-// 文字列 = その文字 / {c,sub?} = 文字+二段目 / {shift,cycle?} = シフトトリガ(baseのu,dのみ)
-// cycle = そのHEXに乗ったまま止めている間、hold ms ごとに切り替わる層の順番(は行: 濁点 ⇄ 半濁点)。省略時は [shift] (= 切り替わらない)
+// 文字列 = その文字 / {c,sub?} = 文字+二段目 / {shift,outer?} = シフトトリガ
+// シフトトリガは base の u,d (シフトHEX) か、sub の中 (半濁点HEX ★)。
+// outer = シフトHEXでシフトしている間、そのHEXのすぐ外側に出す ★ の層(は行: handaku)
 export type Entry =
   | string
   | { c: string; lab?: string; sub?: Partial<Record<Dir, Entry>> }
-  | { shift: ShiftType; cycle?: ShiftType[] };
+  | { shift: ShiftType; outer?: ShiftType };
 export type ShiftType = 'daku' | 'handaku' | 'small';
 
 export interface Layer { c: string; lab?: string;
@@ -93,19 +94,16 @@ export const OFF: Record<Dir, [number, number]>;
 export function pos(cx: number, cy: number, dir: Dir): { x: number; y: number };
 
 // ---- 設定（旧グローバルを注入可能に）----
-export interface Config { th: number; cancel: number; hr?: number;
-  hold: number;   // シフトHEXに乗ったまま止めたとき、層を1つ切り替えるまでの ms
-}
-export const DEFAULT_CONFIG: Config; // { th: 26, cancel: 48, hold: 300 }
+export interface Config { th: number; cancel: number; hr?: number }
+export const DEFAULT_CONFIG: Config; // { th: 26, cancel: 48 }
 
 // ---- 入力状態（1ストローク＝1 State）----
 export interface State {
   row: Row; cx: number; cy: number;
   shift: ShiftType | null; shiftDir: Dir | null;
-  rootDir: Dir | null;        // 最後に選んだ base セルの方向(二段目の有無を問わない)。シフトHEXはこの文字を切り替える(け→げ)
+  rootDir: Dir | null;   // 最後に選んだ base セルの方向(二段目の有無を問わない)。シフトHEXはこの文字を切り替える(け→げ)
   visited: Set<string>;
   lastSel: string | null;
-  holdSince: number | null;   // 切り替わるHEX(は行)に乗って層を切り替えた時刻(そのHEXにいないときは null)
 }
 export function createState(row: Row, cx: number, cy: number): State;
 
@@ -124,17 +122,14 @@ export interface ComputeResult {
   cells: Cell[];       // 描画すべき全セル
   selCell: Cell;       // 選択中のセル
   cancel: boolean;     // セルから離れすぎ = 離すと無入力
-  hold: number | null; // 切り替わるHEXに乗っている間、次の切り替えまでの進み具合(0..1)。それ以外は null
 }
 export function compute(
-  state: State, x: number, y: number, cfg?: Config,
-  now?: number         // 現在時刻(ms, 単調増加なら基準は任意)。省略すると目印は切り替わらない
+  state: State, x: number, y: number, cfg?: Config
 ): ComputeResult;
 ```
 
-- `compute` は `state` を破壊的に更新する（`shift/rootDir/visited/lastSel/holdSince`）。これはプロトタイプと同じ設計。1ストロークで同一 State を使い回す。純粋性の観点では「State を明示的に受け渡す」ことで DOM 非依存を担保する（グローバル状態を持たない）。
+- `compute` は `state` を破壊的に更新する（`shift/rootDir/visited/lastSel`）。これはプロトタイプと同じ設計。1ストロークで同一 State を使い回す。純粋性の観点では「State を明示的に受け渡す」ことで DOM 非依存を担保する（グローバル状態を持たない）。
 - 描画側は `compute()` の返す `cells` を座標そのままに描くだけ。`cx,cy` はキー中心のスクリーン座標を demo 側が与える。
-- core は時計を持たない。長押しの判定に使う時刻 `now` は demo 側が渡す（`performance.now()` など）。指を止めている間も層の切り替わりを見せるため、demo 側はタイマーで最後の座標のまま `compute` を呼び直して再描画する。
 
 ---
 
@@ -142,16 +137,19 @@ export function compute(
 
 1. **最近傍セル方式**: 角度ではなく、指に最も近いセルを選ぶ。中心・親セルには `CBIAS`(=8px) の距離優遇。
 2. **訪問制約**: `sub`（拗音・外来音）は親を実際に踏んだ後（`visited` に親key）だけ出現・選択可。未訪問の子座標で離すとキャンセル。
-3. **シフトHEXはトグル**: 中心の上下にある濁点/半濁点/小のHEX。乗った瞬間だけ `base ⇄ シフト` を切替（エッジ検出 `lastSel` で乗りっぱなし再切替を防ぐ）。切り替え先は、乗った時点でそのHEXに出ている目印の層。すでに別のシフト層にいるときは、目印の層へ直接切り替える。乗っている間は結果文字（じ/し）を表示・確定。乗っていない間は今の目印（゛゜小）を表示。
-   - HEXに乗ったときの文字は、最後に選んだ base セルの文字を切り替えたもの（か>き>上 = ぎ、か>け>上 = げ）。二段目を持たない文字（け 等）でも同じ。中心を選んだ後なら中心の文字（か>上 = が）。
-   - **HEXに乗ったまま止めて切り替える（は行）**: 乗った瞬間は濁点（ば行）。乗ったまま止めている間、`Config.hold`（初期値 300ms）たつごとに `濁点 → 半濁点 → 濁点 …` と切り替わる。HEXから出たとき・離したときの層で決まる（は>上>(300ms)>左下 = ぷ）。
-   - 乗ってトグルで base に戻ったとき（は>上>中心>上 など）は切り替わらない。
-   - 中心にいる間は時間を数えない。上下HEXは目印（゛ / 小）だけを表示し、文字を先出ししない（し の上で じ、か の上で が を出さない）。
-   - 乗っているHEXには今の文字（べ / ぺ 等）を表示する。次の切り替えまでの進み具合は `ComputeResult.hold` で返し、demo は乗っているHEXを下から塗りつぶして表示する。
-   - 切り替え先が1つしかない行（か/さ/た行の濁点、あ/や行の小）では、乗ったままでも時間で切り替わらない。
-4. **配置ルール**4. **配置ルール**: `sub` は「中心へ戻る方向」と「隣接文字の方向」を避け外側の空きへ置く。ul コーナーの空きは dl/ul/u の3つ、など。中心セルは dedup で保護（bloom に潰させない）。
-5. **最下段制約**: 最下段キー（space/wa/pn）は d/dl/dr フリックが指で隠れて不可。これらの行に下方向エントリを持たせない（レイアウト側の制約。engine 側の特別扱いは不要）。
-6. **表示/入力の分離**: `lab`(表示) と `ch`(入力) を分離。全角空白は `ch='　', lab='␣'`、半角は `ch=' ', lab='␣'`。
+3. **シフトHEXはトグル**: 中心の上下にある濁点/小のHEX。乗った瞬間だけ `base ⇄ シフト` を切替（エッジ検出 `lastSel` で乗りっぱなし再切替を防ぐ）。すでに別のシフト層にいるときは、そのHEXの層へ直接切り替える。乗っている間は結果文字（じ/し）を表示・確定。乗っていない間は目印（゛゜小）を表示。
+   - HEXに乗ったときの文字は、最後に選んだ base セルの文字を切り替えたもの（か>き>上 = ぎ、か>け>上 = げ）。二段目を持たない文字でも同じ。中心を選んだ後なら中心の文字。
+   - **半濁点HEX（★）**: は行は上下HEXとも濁点。濁点の文字に乗ると、その外側に ★（目印 ゜）が出て、★ に乗ると半濁点の層に切り替わる（乗っている間は結果文字を表示）。
+     - シフトHEX（ば / べ / び …）: シフトしたHEXのすぐ外側（上HEXなら上、下HEXなら下）。は>上>★ = ぱ、は>へ>上HEX(べ)>★ = ぺ。
+     - べ・ぼ: そのセルの外側（右上 / 右下）。は>上>べ>★ = ぺ。
+     - ぶ: ぶ の下（外側の左下は仮想ぶ が使うため）。は>上>ぶ>★ = ぷ。
+     - び: 周りが びゃ びゅ びょ と上HEX で埋まるため未対応（ひ>上HEX(び)>★ = ぴ は使える）。
+     - ★ は半濁点の層でも同じ位置に残る。★ から上下HEXを通って戻ると、トグルで濁点に戻る（は>上>★>中心 = ば）。
+   - か/さ/た行（濁点）・あ/や行（小）には ★ が無く、従来どおり。
+4. **仮想ふ**: ふ に乗ると、ふ の左下に仮想ふ（離せば ふ）だけが出る。仮想ふ に乗ると、仮想ふ を中心に 上=ふぁ・左上=ふぃ・左下=ふぇ・下=ふぉ が出る。ぶ / ぷ も同じ形。ふぉ が下HEXの位置から外れるので、ふ>下HEX = ぶ が使える。
+5. **配置ルール**: `sub` は「中心へ戻る方向」と「隣接文字の方向」を避け外側の空きへ置く。ul コーナーの空きは dl/ul/u の3つ、など。中心セルは dedup で保護（bloom に潰させない）。
+6. **最下段制約**: 最下段キー（space/wa/pn）は d/dl/dr フリックが指で隠れて不可。これらの行に下方向エントリを持たせない（レイアウト側の制約。engine 側の特別扱いは不要）。
+7. **表示/入力の分離**: `lab`(表示) と `ch`(入力) を分離。全角空白は `ch='　', lab='␣'`、半角は `ch=' ', lab='␣'`。
 
 ---
 
@@ -191,38 +189,35 @@ export function compute(
 | か>上>中心>上(戻し) | か | false |
 | は>下>中心 | ば | false |
 | あ>上>中心 / あ>下>中心 | ぁ | false |
-| は>上>中心>上(戻し) / は>上>下 | は | false |
-| か>上>下 | か | false |
+| は>ふ>仮想ふ>ふぇ>中心(戻り) | は | false |
 
-### HEXに乗ったまま止めて切り替える
-`(300ms)` はHEXに乗ったまま指を止めた時間（`hold` = 300 のとき）。
+### 仮想ふ
 | 操作 | 期待 | cancel |
 |---|---|---|
-| は>上 / は>下 | ば | false |
-| は>上>(300ms) / は>下>(300ms) | ぱ | false |
-| は>上>(600ms) | ば | false |
-| は>へ>上(左上のHEX) | べ | false |
-| は>へ>上>(300ms) | ぺ | false |
-| は>下>(300ms)>左上 | ぴ | false |
-| は>下>左下 | ぶ | false |
-| は>下>(300ms)>左下 | ぷ | false |
-| は>(300ms)>上(中心では切り替わらない) | ば | false |
-| は>上>(300ms)(ぱ)>中心>上(目印の層へ直接切替) | ば | false |
-| は>上>中心>上>(300ms)(base に戻したときは切り替わらない) | は | false |
-| か>上>(300ms)(切り替え先が1つの行は変わらない) | が | false |
-| は / か(押したまま) の上下HEX表示 | ゛(文字を先出ししない) | — |
-| は>上>(300ms) の上HEX表示 | ぱ | — |
-| か>上 の上HEX表示 | が | — |
+| は>ふ(仮想ふ だけが出る)>仮想ふ | ふ | false |
+| は>ふ>仮想ふ>上 / 左上 / 左下 / 下 | ふぁ / ふぃ / ふぇ / ふぉ | false |
+| は>ふ>(仮想ふ を通らず ふぃ の位置へ) | ふぁ にならない | — |
+| は>ふ>下HEX | ぶ | false |
+| は>上>ぶ>仮想ぶ>上 / 左上 / 左下 / 下 | ぶぁ / ぶぃ / ぶぇ / ぶぉ | false |
+
+### 半濁点HEX（★）
+| 操作 | 期待 | cancel |
+|---|---|---|
+| は>上>★(上) / は>下>★(下) | ぱ | false |
+| は>へ>上HEX(べ)>★(上) | ぺ | false |
+| は>上>べ>★(右上) | ぺ | false |
+| は>上>ぼ>★(右下) | ぽ | false |
+| は>上>ぶ>★(下) | ぷ | false |
+| は>ふ>下HEX(ぶ)>★(下) | ぷ | false |
+| は>上>べ>★>べ | ぺ | false |
+| は>上>★>中心(上HEXを通ってトグル) | ば | false |
 
 ### 子を選んでからシフトHEXへ
 | 操作 | 期待 | cancel |
 |---|---|---|
-| か>き>上 | ぎ | false |
-| か>け>上 / か>こ>下 | げ / ご | false |
+| か>き>上 / か>け>上 / か>こ>下 | ぎ / げ / ご | false |
 | さ>せ>上 / た>て>上 / は>ほ>下 | ぜ / で / ぼ | false |
 | あ>え>上 / や>ゆ>下 | ぇ / ゅ | false |
-| は>ふ>ふぇ>中心(戻り) | は | false |
-| は>ふ>ふぉ(=下HEX位置と同座標) | ふぉ | false |
 
 ### 外来音・ネスト
 | 操作 | 期待 | cancel |
@@ -233,8 +228,8 @@ export function compute(
 | う>うぇ>下 | ヴェ | false |
 | う>左上 | ヴァ | false |
 | た>濁>づ>左下 | ヅァ | false |
-| は>濁>ぶ>左上 | ぶぁ | false |
-| は>下>(300ms)(半濁)>ぷ>左上 | ぷぁ | false |
+| は>濁>ぶ>仮想ぶ>上 | ぶぁ | false |
+| は>濁>ぶ>★(半濁)>仮想ぷ>上 | ぷぁ | false |
 | て>上 | てぃ | false |
 | と>右上 | とぅ | false |
 
@@ -276,7 +271,7 @@ export function compute(
 
 - core を import し、プロトタイプの描画・配線部分（`draw` / `start` / `move` / `end` / `abort` / PointerEvents）だけを持つ薄いUI。
 - キーボードレイアウトは 5列×4行（プロトタイプと同一）。最下段は space / wa / pn を含む。
-- 調整スライダー（TH / CANCEL / 長押し切替）は残す。値を `compute(..., {th, cancel, hold}, now)` に渡す。
+- 調整スライダー（TH / CANCEL）は残す。値を `compute(..., {th, cancel})` に渡す。
 - `touch-action: none`、`setPointerCapture` はそのまま。マウスでもタッチでも動くこと。
 - 出力欄・パスバーは demo 側の責務。
 - GitHub Pages 用に単体ビルドできること。
