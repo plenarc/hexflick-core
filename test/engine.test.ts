@@ -165,105 +165,98 @@ describe("daku / handaku / small and reverting", () => {
     });
 });
 
-// Holding on the center flips every shift hex's mark each cfg.hold ms
-// (ha: ゛ <-> ゜); rows with a single mark never change. Landing on a hex
-// toggles base <-> the mark it shows at that moment.
-describe("hold to switch the shift mark", () => {
+// Resting on a cycling shift hex (ha) flips its layer each cfg.hold ms
+// (daku <-> handaku); the layer when the finger leaves or lifts decides.
+// Single-mark rows never cycle, and the center never counts.
+describe("hold on the shift hex to switch daku / handaku", () => {
     it("は>上 is ば", () => {
         expect(drive("ha", ["sh:u"]).char).toBe("ば");
     });
-    it("は>下 is ば", () => {
-        expect(drive("ha", ["sh:d"]).char).toBe("ば");
+    it("は>上>(300ms) is ぱ", () => {
+        expect(drive("ha", ["sh:u", "wait:300"]).char).toBe("ぱ");
     });
-    it("は>(300ms)>上 is ぱ", () => {
-        expect(drive("ha", ["wait:300", "sh:u"]).char).toBe("ぱ");
+    it("は>上>(200ms) is still ば", () => {
+        expect(drive("ha", ["sh:u", "wait:200"]).char).toBe("ば");
     });
-    it("は>(300ms)>下 is ぱ", () => {
-        expect(drive("ha", ["wait:300", "sh:d"]).char).toBe("ぱ");
+    it("は>上>(600ms) is ば again", () => {
+        expect(drive("ha", ["sh:u", "wait:600"]).char).toBe("ば");
     });
-    it("は>(200ms)>上 is still ば", () => {
-        expect(drive("ha", ["wait:200", "sh:u"]).char).toBe("ば");
+    it("は>上>(900ms) is ぱ", () => {
+        expect(drive("ha", ["sh:u", "wait:900"]).char).toBe("ぱ");
     });
-    it("は>(600ms)>上 is ば again", () => {
-        expect(drive("ha", ["wait:600", "sh:u"]).char).toBe("ば");
+    it("は>下>(300ms) is ぱ", () => {
+        expect(drive("ha", ["sh:d", "wait:300"]).char).toBe("ぱ");
     });
-    it("は>(900ms)>上 is ぱ", () => {
-        expect(drive("ha", ["wait:900", "sh:u"]).char).toBe("ぱ");
+    it("は>へ>上(左上のHEX) is べ", () => {
+        expect(drive("ha", ["ur", "sh:u"]).char).toBe("べ");
     });
-    it("は>(300ms)>下>左上 is ぴ", () => {
-        expect(drive("ha", ["wait:300", "sh:d", "ul"]).char).toBe("ぴ");
+    it("は>へ>上>(300ms) is ぺ, (600ms) is べ", () => {
+        expect(drive("ha", ["ur", "sh:u", "wait:300"]).char).toBe("ぺ");
+        expect(drive("ha", ["ur", "sh:u", "wait:600"]).char).toBe("べ");
+    });
+    it("leaving the hex keeps the layer: は>下>(300ms)>左上 is ぴ", () => {
+        expect(drive("ha", ["sh:d", "wait:300", "ul"]).char).toBe("ぴ");
     });
     it("ぶ: は>下>左下", () => {
         expect(drive("ha", ["sh:d", "dl"]).char).toBe("ぶ");
     });
-    it("ぷ: は>(300ms)>下>左下", () => {
-        expect(drive("ha", ["wait:300", "sh:d", "dl"]).char).toBe("ぷ");
+    it("ぷ: は>下>(300ms)>左下", () => {
+        expect(drive("ha", ["sh:d", "wait:300", "dl"]).char).toBe("ぷ");
     });
-    it("holding keeps the center char: は>(300ms) is は", () => {
+    it("the center no longer counts: は>(300ms)>上 is ば", () => {
+        expect(drive("ha", ["wait:300", "sh:u"]).char).toBe("ば");
+    });
+    it("holding on the center keeps は", () => {
         expect(drive("ha", ["wait:300"]).char).toBe("は");
     });
-    it("away from the center the hexes show the current mark: ひ shows ゛, (300ms)>ひ shows ゜", () => {
-        expect(hexLabels("ha", ["ul"])).toEqual(["゛", "゛"]);
-        expect(hexLabels("ha", ["wait:300", "ul"])).toEqual(["゜", "゜"]);
-    });
-    it("leaving the center freezes the mark: は>(300ms)>ひ>(300ms)>上 is ぴ", () => {
-        expect(drive("ha", ["wait:300", "ul", "wait:300", "sh:u"]).char).toBe("ぴ");
-    });
-    it("a second rest continues from the current mark: は>(300ms)>ひ>中心>(300ms)>上 is ば", () => {
-        expect(drive("ha", ["wait:300", "ul", "c", "wait:300", "sh:u"]).char).toBe("ば");
-    });
-    it("without a timestamp the mark never changes", () => {
+    it("without a timestamp nothing cycles", () => {
         const state = createState(ROWS.ha, 0, 0);
         compute(state, 0, 0);
-        compute(state, 0, 0);
         const p = keyPos("sh:u");
+        compute(state, p.x, p.y);
         expect(compute(state, p.x, p.y).char).toBe("ば");
     });
-    it("cfg.hold sets the switch time: は>(150ms)>上 with hold 150 is ぱ", () => {
-        expect(drive("ha", ["wait:150", "sh:u"], { ...DEFAULT_CONFIG, hold: 150 }).char).toBe("ぱ");
+    it("cfg.hold sets the switch time: は>上>(150ms) with hold 150 is ぱ", () => {
+        expect(drive("ha", ["sh:u", "wait:150"], { ...DEFAULT_CONFIG, hold: 150 }).char).toBe("ぱ");
     });
-    it("か>(300ms)>上 is が (single-mark rows never change)", () => {
-        expect(drive("ka", ["wait:300", "sh:u"]).char).toBe("が");
+    it("か>上>(300ms) stays が (single-mark rows never cycle)", () => {
+        expect(drive("ka", ["sh:u", "wait:300"]).char).toBe("が");
     });
-    it("あ>(300ms)>下 is ぁ", () => {
-        expect(drive("a", ["wait:300", "sh:d"]).char).toBe("ぁ");
+    it("あ>下>(300ms) stays ぁ", () => {
+        expect(drive("a", ["sh:d", "wait:300"]).char).toBe("ぁ");
     });
 });
 
-// While resting on the center, the hexes show the char landing would give.
-describe("shift hex preview and hold progress on the center", () => {
-    it("は: the hexes show ば, then ぱ after 300ms, then ば after 600ms", () => {
-        expect(hexLabels("ha", [])).toEqual(["ば", "ば"]);
-        expect(hexLabels("ha", ["wait:300"])).toEqual(["ぱ", "ぱ"]);
-        expect(hexLabels("ha", ["wait:600"])).toEqual(["ば", "ば"]);
-    });
-    it("か: single-mark hexes keep ゛ on the center (no が preview)", () => {
+describe("shift hex labels and hold progress", () => {
+    it("on the center every hex shows only its mark (゛ / 小)", () => {
+        expect(hexLabels("ha", [])).toEqual(["゛", "゛"]);
+        expect(hexLabels("ha", ["wait:300"])).toEqual(["゛", "゛"]);
         expect(hexLabels("ka", [])).toEqual(["゛", "゛"]);
-        expect(hexLabels("ka", ["wait:300"])).toEqual(["゛", "゛"]);
-    });
-    it("か>上: the hex shows が once landed on", () => {
-        expect(drive("ka", ["sh:u"]).selCell.lab).toBe("が");
-    });
-    it("さ / た keep ゛, あ keeps 小 on the center", () => {
         expect(hexLabels("sa", [])).toEqual(["゛", "゛"]);
         expect(hexLabels("ta", [])).toEqual(["゛", "゛"]);
         expect(hexLabels("a", [])).toEqual(["小", "小"]);
     });
-    it("は>上(ば)>中心: the hexes show は (landing toggles back)", () => {
-        expect(hexLabels("ha", ["sh:u", "c"])).toEqual(["は", "は"]);
+    it("the hex under the finger shows the current char: ば, then ぱ after 300ms", () => {
+        expect(drive("ha", ["sh:u"]).selCell.lab).toBe("ば");
+        expect(drive("ha", ["sh:u", "wait:300"]).selCell.lab).toBe("ぱ");
     });
-    it("は>上(ば)>中心>(300ms): the hexes show ぱ (switches straight to ぱ)", () => {
-        expect(hexLabels("ha", ["sh:u", "c", "wait:300"])).toEqual(["ぱ", "ぱ"]);
+    it("か>上: the hex shows が once landed on", () => {
+        expect(drive("ka", ["sh:u"]).selCell.lab).toBe("が");
     });
-    it("hold progress is the fraction to the next switch", () => {
-        expect(drive("ha", []).hold).toBe(0);
-        expect(drive("ha", ["wait:150"]).hold).toBeCloseTo(0.5);
-        expect(drive("ha", ["wait:450"]).hold).toBeCloseTo(0.5);
+    it("hold progress is the fraction to the next switch on a cycling hex", () => {
+        // The landing happens mid-drag, so the remaining drag steps (STEP_MS
+        // each) add a little on top of the wait.
+        const half = drive("ha", ["sh:u", "wait:150"]).hold!;
+        expect(half).toBeGreaterThanOrEqual(0.5);
+        expect(half).toBeLessThan(0.8);
+        expect(drive("ha", ["sh:u", "wait:450"]).hold).toBeCloseTo(half);
     });
-    it("hold progress is null off the center, without a timestamp, and for single-mark rows", () => {
+    it("hold progress is null on the center, off the hexes, without a timestamp, and for single-mark rows", () => {
+        expect(drive("ha", ["wait:150"]).hold).toBeNull();
         expect(drive("ha", ["ul"]).hold).toBeNull();
+        expect(drive("ha", ["sh:u", "c"]).hold).toBeNull();
         expect(compute(createState(ROWS.ha, 0, 0), 0, 0).hold).toBeNull();
-        expect(drive("ka", ["wait:150"]).hold).toBeNull();
+        expect(drive("ka", ["sh:u", "wait:150"]).hold).toBeNull();
     });
 });
 
@@ -274,8 +267,11 @@ describe("landing on a shift hex while shifted (toggle, as before)", () => {
     it("は>上>中心>上 returns to は", () => {
         expect(drive("ha", ["sh:u", "c", "sh:u"]).char).toBe("は");
     });
-    it("は>上(ば)>中心>(300ms)>上 switches straight to ぱ", () => {
-        expect(drive("ha", ["sh:u", "c", "wait:300", "sh:u"]).char).toBe("ぱ");
+    it("は>上>(300ms)(ぱ)>中心>上 switches straight to ば", () => {
+        expect(drive("ha", ["sh:u", "wait:300", "c", "sh:u"]).char).toBe("ば");
+    });
+    it("toggling back to base does not cycle: は>上>中心>上>(300ms) is は", () => {
+        expect(drive("ha", ["sh:u", "c", "sh:u", "wait:300"]).char).toBe("は");
     });
     it("か>上>下 returns to か", () => {
         expect(drive("ka", ["sh:u", "sh:d"]).char).toBe("か");
@@ -283,6 +279,31 @@ describe("landing on a shift hex while shifted (toggle, as before)", () => {
     it("あ>上>下 returns to あ", () => {
         expect(drive("a", ["sh:u", "sh:d"]).char).toBe("あ");
     });
+});
+
+// The shift hexes re-shift the last base char visited, whether or not it
+// has a sub map (ki has youon, ke has none).
+describe("child char > shift hex re-shifts that child", () => {
+    const cases: [RowKey, string[], string][] = [
+        ["ka", ["ul", "sh:u"], "ぎ"],
+        ["ka", ["ur", "sh:u"], "げ"],
+        ["ka", ["dr", "sh:d"], "ご"],
+        ["sa", ["ur", "sh:u"], "ぜ"],
+        ["sa", ["dr", "sh:d"], "ぞ"],
+        ["ta", ["ur", "sh:u"], "で"],
+        ["ta", ["dr", "sh:d"], "ど"],
+        ["ha", ["ur", "sh:u"], "べ"],
+        ["ha", ["dr", "sh:d"], "ぼ"],
+        ["a", ["ur", "sh:u"], "ぇ"],
+        ["a", ["dr", "sh:d"], "ぉ"],
+        ["ya", ["dl", "sh:d"], "ゅ"],
+        ["ya", ["dr", "sh:d"], "ょ"],
+    ];
+    for (const [row, keys, want] of cases) {
+        it(`${ROWS[row].base.c}>${keys.join(">")} is ${want}`, () => {
+            expect(drive(row, keys).char).toBe(want);
+        });
+    }
 });
 
 describe("gairaion / nesting", () => {
@@ -311,8 +332,8 @@ describe("gairaion / nesting", () => {
     it("は>濁>ぶ>左上", () => {
         expect(drive("ha", ["sh:u", "dl", "dl.ul"]).char).toBe("ぶぁ");
     });
-    it("は>(300ms)>下(半濁)>ぷ>左上", () => {
-        expect(drive("ha", ["wait:300", "sh:d", "dl", "dl.ul"]).char).toBe("ぷぁ");
+    it("は>下>(300ms)(半濁)>ぷ>左上", () => {
+        expect(drive("ha", ["sh:d", "wait:300", "dl", "dl.ul"]).char).toBe("ぷぁ");
     });
     it("て>上", () => {
         expect(drive("ta", ["ur", "ur.u"]).char).toBe("てぃ");

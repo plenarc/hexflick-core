@@ -19,10 +19,10 @@ export type Entry =
     // until this cell is actually selected, at which point compute() swaps
     // in `c` as the label too — mirroring the shift hex's hover reveal.
     | { c: string; lab?: string; hint?: boolean; sub?: SubMap }
-    // cycle: the marks the hex alternates between while the finger rests
-    // on the center, one step per Config.hold ms (e.g. ha: daku <-> handaku).
-    // Omitted = [shift], i.e. the mark never changes. `shift` is the
-    // initial mark.
+    // cycle: the layers the hex alternates between while the finger rests
+    // on it, one step per Config.hold ms (e.g. ha: daku <-> handaku).
+    // Omitted = [shift], i.e. no cycling. `shift` is the mark and the
+    // layer a landing switches to.
     | { shift: ShiftType; cycle?: ShiftType[] };
 
 export interface Layer {
@@ -176,8 +176,8 @@ export const ROWS: Record<RowKey, Row> = {
             },
             ur: "へ",
             dr: "ほ",
-            // Both hexes start as daku; holding on the center flips both
-            // to handaku and back, so the nearer hex always works.
+            // Both hexes land as daku and flip to handaku and back while
+            // held, so the nearer hex always works.
             u: SH("daku", "handaku"),
             d: SH("daku", "handaku"),
         },
@@ -263,7 +263,7 @@ export type ShiftEntry = Extract<Entry, { shift: ShiftType }>;
 export const isShift = (e: Entry | undefined): e is ShiftEntry =>
     e != null && typeof e === "object" && "shift" in e;
 
-// The mark a shift hex shows after `step` hold steps (see Entry.cycle).
+// The layer a cycling shift hex is on after `step` hold steps (see Entry.cycle).
 export const shiftMark = (e: ShiftEntry, step: number): ShiftType => {
     const cycle = e.cycle ?? [e.shift];
     return cycle[step % cycle.length]!;

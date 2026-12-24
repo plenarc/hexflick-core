@@ -66,20 +66,16 @@ function draw(state: State, info: ComputeResult) {
     for (const c of info.cells) {
         let cls = "";
         if (c.kind === "shift") {
-            // shiftDir alone identifies the active hex: ha's marks keep
-            // flipping on hold, so shiftType may no longer match state.shift.
+            // shiftDir alone identifies the active hex: ha's layer flips
+            // on hold, so shiftType may no longer match state.shift.
             if (state.shift && state.shiftDir === c.dir) cls = "shifton";
-            // On the center a multi-mark hex (ha) shows the char it would
-            // give (ba / pa): full-size so a hold-driven switch is easy to
-            // see. info.hold is non-null exactly in that case.
-            else if (info.selCell.kind === "center" && info.hold != null) cls = "preview";
             else if (!state.rootDir) cls = "hint"; // mid-drill: show as a plain cell, no background
         }
         if (info.selCell === c) cls = "sel";
         const el = addCell(c.lab != null ? c.lab : c.ch, c.x, c.y, cls);
-        // Hold progress: the center fills up from the bottom and the shift
-        // hexes switch (ba <-> pa) when it is full.
-        if (c.kind === "center" && info.hold != null) {
+        // Hold progress: the shift hex under the finger fills up from the
+        // bottom and switches (ba <-> pa) when it is full.
+        if (info.selCell === c && info.hold != null) {
             el.classList.add("holding");
             el.style.setProperty("--hold", info.hold * 100 + "%");
         }

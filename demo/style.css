@@ -157,10 +157,6 @@ body {
     background: #e9ebef;
     font-size: 15px;
 }
-.pcell.preview {
-    color: var(--accent);
-    background: #e9ebef;
-}
 .pcell.shifton {
     color: var(--accent);
     background: #dfe7fb;

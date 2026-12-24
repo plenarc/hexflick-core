@@ -18,7 +18,7 @@ export interface Config {
     th: number;
     cancel: number;
     hr?: number;
-    // ms the finger must rest on the center per shift-mark step (゛ <-> ゜).
+    // ms the finger must rest on a shift hex per step of its cycle (゛ <-> ゜).
     hold: number;
 }
 
@@ -33,14 +33,14 @@ export interface State {
     cy: number;
     shift: ShiftType | null;
     shiftDir: Dir | null;
+    // Last base cell visited (any char, not only ones with a sub map); the
+    // shift hexes re-shift this char (ke -> ge). null = the center.
     rootDir: Dir | null;
     visited: Set<string>;
     lastSel: string | null;
-    // Hold steps taken so far; picks the shift hexes' mark (layout.shiftMark).
-    holdStep: number;
-    // Time the current rest on the center counts from (null = not resting
-    // there, or no `now` given). Backdated by holdStep * hold on entry so a
-    // second rest continues from the current mark.
+    // When the finger landed on the shift hex it is resting on, if that
+    // hex cycles (ha) and the landing shifted; null otherwise or without
+    // `now`.
     holdSince: number | null;
 }
 
@@ -54,7 +54,6 @@ export function createState(row: Row, cx: number, cy: number): State {
         rootDir: null,
         visited: new Set(),
         lastSel: null,
-        holdStep: 0,
         holdSince: null,
     };
 }
@@ -128,9 +127,9 @@ function curRoot(st: State): string {
 //  - sub (youon / gairaion) cells only appear/select once their parent
 //    cell has actually been visited
 //  - the shift hexes (center's u/d) are permanent; landing on one toggles
-//    the layer (re-shift) to the hex's current mark, and that instant's
-//    selection is "current root char after the shift" (e.g. shi -> ji)
-//  - resting on the center steps the marks (ha: daku <-> handaku) every
+//    the layer (re-shift), and that instant's selection is "current root
+//    char after the shift" (e.g. shi -> ji, ke -> ge)
+//  - resting on a cycling hex (ha) steps the layer daku <-> handaku every
 //    Config.hold ms; rows with a single mark never change
 //  - moving CANCEL px+ away from the selected cell (= not over any cell)
 //    means releasing commits nothing
@@ -171,16 +170,15 @@ function buildCells(st: State): WorkingCell[] {
         const e = base[dir];
         if (isShift(e)) {
             const p = pos(st.cx, st.cy, dir);
-            const mark = shiftMark(e, st.holdStep);
             cells.push({
                 key: "sh:" + dir,
                 x: p.x,
                 y: p.y,
                 kind: "shift",
                 dir,
-                shiftType: mark,
-                ch: HINT[mark],
-                lab: HINT[mark],
+                shiftType: e.shift,
+                ch: HINT[e.shift],
+                lab: HINT[e.shift],
             });
         }
     }
@@ -208,58 +206,29 @@ function buildCells(st: State): WorkingCell[] {
     return out;
 }
 
-// Advances holdStep while the finger rests on the center (the core has no
-// clock: `now` is any monotonic ms timestamp from the caller; omit it and
-// the marks never change). Returns whether the step changed.
-function trackHold(st: State, atCenter: boolean, cfg: Config, now: number | undefined): boolean {
-    if (!atCenter || now == null || !(cfg.hold > 0)) {
-        st.holdSince = null;
+// While the finger rests on a cycling shift hex (ha) it landed on with a
+// shift, steps the layer along the hex's cycle every cfg.hold ms (the core
+// has no clock: `now` is any monotonic ms timestamp from the caller; omit
+// it and nothing cycles). Returns whether the layer changed.
+function trackHold(st: State, hex: WorkingCell, landed: boolean, cfg: Config, now: number | undefined): boolean {
+    const e = hex.dir ? st.row.base[hex.dir] : undefined;
+    const cycles = isShift(e) && (e.cycle?.length ?? 1) > 1;
+    if (landed) {
+        st.holdSince = cycles && st.shift && now != null && cfg.hold > 0 ? now : null;
         return false;
     }
-    if (st.holdSince == null) st.holdSince = now - st.holdStep * cfg.hold;
-    const step = Math.floor((now - st.holdSince) / cfg.hold);
-    if (step === st.holdStep) return false;
-    st.holdStep = step;
+    if (st.holdSince == null || now == null || !isShift(e)) return false;
+    const next = shiftMark(e, Math.floor((now - st.holdSince) / cfg.hold));
+    if (next === st.shift) return false;
+    st.shift = next;
     return true;
 }
 
-// Fraction (0..1) of the way to the next mark switch while the finger
-// rests on the center, or null when not counting or no shift hex has a
-// second mark to switch to (e.g. ka).
+// Fraction (0..1) of the way to the next layer switch while resting on a
+// cycling shift hex, or null when nothing is counting.
 function holdProgress(st: State, cfg: Config, now: number | undefined): number | null {
     if (st.holdSince == null || now == null) return null;
-    const base = st.row.base;
-    const cycles = [base.u, base.d].some((e) => isShift(e) && (e.cycle?.length ?? 1) > 1);
-    if (!cycles) return null;
     return ((now - st.holdSince) % cfg.hold) / cfg.hold;
-}
-
-// While the finger rests on the center, a shift hex with more than one
-// mark (ha) shows the char that landing on it would give (ba / pa) instead
-// of its mark (゛ / ゜), so a hold-driven switch is visible as a change of
-// the actual char. Single-mark hexes (ka's ゛, a's 小) and every hex away
-// from the center keep the mark, so e.g. ka never previews ga.
-function previewShift(cells: Cell[], st: State): void {
-    for (const c of cells) {
-        if (c.kind !== "shift" || !c.shiftType || !c.dir) continue;
-        const e = st.row.base[c.dir];
-        if (!isShift(e) || (e.cycle?.length ?? 1) < 2) continue;
-        const shift = st.shift === c.shiftType ? null : c.shiftType;
-        c.lab = curRoot({ ...st, shift });
-    }
-}
-
-function centerResult(
-    st: State,
-    cells: Cell[],
-    c: Cell,
-    cancel: boolean,
-    cfg: Config,
-    now: number | undefined,
-): ComputeResult {
-    previewShift(cells, st);
-    st.lastSel = c.key;
-    return { char: c.ch, cells, selCell: c, cancel, hold: holdProgress(st, cfg, now) };
 }
 
 export interface ComputeResult {
@@ -267,7 +236,8 @@ export interface ComputeResult {
     cells: Cell[];
     selCell: Cell;
     cancel: boolean;
-    // See holdProgress(); demo-side progress display for the next switch.
+    // See holdProgress(); demo-side progress display for the next switch
+    // on the shift hex under the finger.
     hold: number | null;
 }
 
@@ -282,9 +252,12 @@ export function compute(
 
     // Center dead zone.
     if (Math.hypot(x - state.cx, y - state.cy) < cfg.th) {
-        if (trackHold(state, true, cfg, now)) cells = buildCells(state);
         const c = cells.find((c) => c.kind === "center");
-        if (c) return centerResult(state, cells, c, false, cfg, now);
+        if (c) {
+            state.lastSel = c.key;
+            state.holdSince = null;
+            return { char: c.ch, cells, selCell: c, cancel: false, hold: null };
+        }
     }
 
     // Nearest cell.
@@ -298,31 +271,37 @@ export function compute(
         }
     }
     if (!best) throw new Error("buildCells() must return at least the center cell");
-    if (trackHold(state, best.kind === "center", cfg, now)) {
-        cells = buildCells(state);
-        best = cells.find((c) => c.key === best!.key) || best;
-    }
 
     if (best.kind === "shift") {
-        // Toggle: landing on the hex newly flips base<->its current mark (or
+        // Toggle: landing on the hex newly flips base<->its mark (or
         // switches straight to the mark from another shift layer); staying
-        // on it does not re-toggle (edge-detected via lastSel).
-        if (state.lastSel !== best.key) {
+        // on it does not re-toggle (edge-detected via lastSel), but may
+        // step a cycling hex's layer (trackHold).
+        const landed = state.lastSel !== best.key;
+        if (landed) {
             const mark = best.shiftType ?? null;
             state.shift = state.shift === mark ? null : mark;
             state.shiftDir = state.shift ? (best.dir ?? null) : null;
+        }
+        if (trackHold(state, best, landed, cfg, now) || landed) {
             cells = buildCells(state);
             best = cells.find((c) => c.key === best!.key) || best;
         }
         best.ch = curRoot(state);
         best.lab = best.ch; // While held, show/commit the resolved char (ji / shi).
         state.lastSel = best.key;
-        return { char: best.ch, cells, selCell: best, cancel: bd > cfg.cancel, hold: null };
+        return {
+            char: best.ch,
+            cells,
+            selCell: best,
+            cancel: bd > cfg.cancel,
+            hold: holdProgress(state, cfg, now),
+        };
     }
 
     // Regular cell: record visit and update root.
     state.visited.add(best.key);
-    if (best.kind === "base") state.rootDir = subOf(best.entry) ? (best.key as Dir) : null;
+    if (best.kind === "base") state.rootDir = best.key as Dir;
     if (best.kind === "center") state.rootDir = null;
     // Re-expand: visiting may reveal a new bloom.
     cells = buildCells(state);
@@ -333,7 +312,7 @@ export function compute(
     if (best.entry && typeof best.entry === "object" && "hint" in best.entry && best.entry.hint) {
         best.lab = best.ch;
     }
-    if (best.kind === "center") return centerResult(state, cells, best, bd > cfg.cancel, cfg, now);
     state.lastSel = best.key;
+    state.holdSince = null;
     return { char: best.ch, cells, selCell: best, cancel: bd > cfg.cancel, hold: null };
 }
