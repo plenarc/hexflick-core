@@ -1,7 +1,7 @@
 {
   "name": "hexflick-core",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "description": "Platform-independent 6-direction flick input engine for HEXフリック, plus a browser demo.",
   "license": "Apache-2.0",
@@ -14,8 +14,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p demo/tsconfig.json"
   },
   "devDependencies": {
-    "typescript": "^5.7.3",
-    "vite": "^6.0.7",
-    "vitest": "^3.0.4"
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
   }
 }
