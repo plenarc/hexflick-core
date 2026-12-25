@@ -30,6 +30,8 @@ export interface State {
     cy: number;
     shift: ShiftType | null;
     shiftDir: Dir | null;
+    // Last base cell visited (any char, not only ones with a sub map); the
+    // shift hexes re-shift this char (ke -> ge). null = the center.
     rootDir: Dir | null;
     visited: Set<string>;
     lastSel: string | null;
@@ -81,11 +83,15 @@ function expandBloom(cells: WorkingCell[], root: WorkingCell, visited: Set<strin
         if (!sm || !visited.has(parent.key)) continue;
         for (const sd of Object.keys(sm)) {
             const e = sm[sd]!;
-            // Sub entries are never shift triggers by construction.
-            if (isShift(e)) continue;
             let p = { x: parent.x, y: parent.y };
             for (const dir of sd.split(".") as Dir[]) p = pos(p.x, p.y, dir);
             const key = parent.key + "." + sd;
+            // A handaku hex (layout HS): a shift cell with no dir, so
+            // landing on it leaves shiftDir alone.
+            if (isShift(e)) {
+                cells.push(shiftCell(key, p, e.shift));
+                continue;
+            }
             const c: WorkingCell = {
                 key,
                 ch: echar(e),
@@ -100,6 +106,10 @@ function expandBloom(cells: WorkingCell[], root: WorkingCell, visited: Set<strin
             stack.push(c);
         }
     }
+}
+
+function shiftCell(key: string, p: { x: number; y: number }, t: ShiftType, dir?: Dir): WorkingCell {
+    return { key, x: p.x, y: p.y, kind: "shift", dir, shiftType: t, ch: HINT[t], lab: HINT[t] };
 }
 
 function curRoot(st: State): string {
@@ -118,7 +128,10 @@ function curRoot(st: State): string {
 //    cell has actually been visited
 //  - the shift hexes (center's u/d) are permanent; landing on one toggles
 //    the layer (re-shift), and that instant's selection is "current root
-//    char after the shift" (e.g. shi -> ji)
+//    char after the shift" (e.g. shi -> ji, ke -> ge)
+//  - while a hex with an `outer` layer is the one that shifted, a handaku
+//    hex appears just outside it; voiced chars may carry their own handaku
+//    hex in their sub map. Landing on one switches to its layer (ba -> pa)
 //  - moving CANCEL px+ away from the selected cell (= not over any cell)
 //    means releasing commits nothing
 function buildCells(st: State): WorkingCell[] {
@@ -158,16 +171,10 @@ function buildCells(st: State): WorkingCell[] {
         const e = base[dir];
         if (isShift(e)) {
             const p = pos(st.cx, st.cy, dir);
-            cells.push({
-                key: "sh:" + dir,
-                x: p.x,
-                y: p.y,
-                kind: "shift",
-                dir,
-                shiftType: e.shift,
-                ch: HINT[e.shift],
-                lab: HINT[e.shift],
-            });
+            cells.push(shiftCell("sh:" + dir, p, e.shift, dir));
+            if (e.outer && st.shift && st.shiftDir === dir) {
+                cells.push(shiftCell("sh:" + dir + "." + dir, pos(p.x, p.y, dir), e.outer));
+            }
         }
     }
 
@@ -235,7 +242,10 @@ export function compute(
         // it does not re-toggle (edge-detected via lastSel).
         if (state.lastSel !== best.key) {
             state.shift = state.shift === best.shiftType ? null : (best.shiftType ?? null);
-            state.shiftDir = state.shift ? (best.dir ?? null) : null;
+            // A handaku hex has no dir: it keeps the hex that shifted (and
+            // so that hex's handaku hex) unless the shift is turned off.
+            if (best.dir) state.shiftDir = state.shift ? best.dir : null;
+            else if (!state.shift) state.shiftDir = null;
             cells = buildCells(state);
             best = cells.find((c) => c.key === best!.key) || best;
         }
@@ -247,7 +257,7 @@ export function compute(
 
     // Regular cell: record visit and update root.
     state.visited.add(best.key);
-    if (best.kind === "base") state.rootDir = subOf(best.entry) ? (best.key as Dir) : null;
+    if (best.kind === "base") state.rootDir = best.key as Dir;
     if (best.kind === "center") state.rootDir = null;
     // Re-expand: visiting may reveal a new bloom.
     cells = buildCells(state);
