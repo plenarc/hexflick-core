@@ -3,8 +3,8 @@
 import type { Dir } from "./geometry";
 
 // Entry: a plain string, a {c, sub?} character with a second-layer flick
-// map, or a {shift} trigger: a shift hex (base layer's u/d) or a ★ hex
-// inside a sub map (see HS below).
+// map, or a {shift} trigger: a shift hex (base layer's u/d) or a handaku
+// hex inside a sub map (see HS below).
 export type ShiftType = "daku" | "handaku" | "small";
 
 // A sub map's keys are normally a single Dir, but may chain directions
@@ -20,8 +20,8 @@ export type Entry =
     // until this cell is actually selected, at which point compute() swaps
     // in `c` as the label too — mirroring the shift hex's hover reveal.
     | { c: string; lab?: string; hint?: boolean; sub?: SubMap }
-    // outer: on a shift hex, the layer of the ★ hex that appears just
-    // outside it while that hex's shift is on (ha: ba -> ★pa above it).
+    // outer: on a shift hex, the layer of the handaku hex that appears just
+    // outside it while that hex's shift is on (ha: ba -> pa above it).
     | { shift: ShiftType; outer?: ShiftType };
 
 export interface Layer {
@@ -57,8 +57,8 @@ export type RowKey =
     | "space";
 
 const SH = (s: ShiftType, outer?: ShiftType): Entry => (outer ? { shift: s, outer } : { shift: s });
-// ★ hex: placed in a voiced char's sub map, it appears once that char is
-// visited and switches to the handaku layer (be -> ★pe).
+// Handaku hex: placed in a voiced char's sub map, it appears once that
+// char is visited and switches to the handaku layer (be -> pe).
 const HS: Entry = { shift: "handaku" };
 // Youon (small-kana digraph) layout: counter-clockwise from bottom-left.
 const Y = (c: string, ya: Entry, yu: Entry, yo: Entry): Entry => ({
@@ -66,13 +66,12 @@ const Y = (c: string, ya: Entry, yu: Entry, yo: Entry): Entry => ({
     sub: { dl: ya, ul: yu, u: yo },
 });
 
-// Fu and its gairaion: fu shows only a virtual fu at its dl (release there
-// = fu); fa/fi/fe/fo appear around the virtual fu once it is visited, so a
-// straight drag from fu toward fi cannot slip into fa first, and fo no
-// longer sits on the down shift hex.
+// Fu and its gairaion: fu shows only fa at its ul; fi/fe/fo appear around
+// fa (u / ul / dl) once fa is visited. This leaves fu's dl free (for bu's
+// handaku hex) and keeps fo off the down shift hex.
 const F = (c: string, a: string, i: string, e: string, o: string, extra: SubMap = {}): Entry => ({
     c,
-    sub: { dl: { c, sub: { u: a, ul: i, dl: e, d: o } }, ...extra },
+    sub: { ul: { c: a, sub: { u: i, ul: e, dl: o } }, ...extra },
 });
 
 export const HINT: Record<ShiftType, string> = {
@@ -183,25 +182,25 @@ export const ROWS: Record<RowKey, Row> = {
             dl: F("ふ", "ふぁ", "ふぃ", "ふぇ", "ふぉ"),
             ur: "へ",
             dr: "ほ",
-            // Both hexes shift to daku; a ★ for handaku then appears just
+            // Both hexes shift to daku; a handaku hex then appears just
             // outside the hex that was used.
             u: SH("daku", "handaku"),
             d: SH("daku", "handaku"),
         },
-        // Each voiced char outside the hexes carries a ★ on its outer side
-        // (bu: below it, as its outer side is the virtual bu). The handaku
-        // layer keeps the same ★s so the finger stays on one after switching.
+        // Each voiced char outside the hexes carries a handaku hex on its
+        // outer side. The handaku layer keeps the same handaku hexes so the
+        // finger stays on one after switching.
         daku: {
             c: "ば",
             ul: Y("び", "びゃ", "びゅ", "びょ"),
-            dl: F("ぶ", "ぶぁ", "ぶぃ", "ぶぇ", "ぶぉ", { d: HS }),
+            dl: F("ぶ", "ぶぁ", "ぶぃ", "ぶぇ", "ぶぉ", { dl: HS }),
             ur: { c: "べ", sub: { ur: HS } },
             dr: { c: "ぼ", sub: { dr: HS } },
         },
         handaku: {
             c: "ぱ",
             ul: Y("ぴ", "ぴゃ", "ぴゅ", "ぴょ"),
-            dl: F("ぷ", "ぷぁ", "ぷぃ", "ぷぇ", "ぷぉ", { d: HS }),
+            dl: F("ぷ", "ぷぁ", "ぷぃ", "ぷぇ", "ぷぉ", { dl: HS }),
             ur: { c: "ぺ", sub: { ur: HS } },
             dr: { c: "ぽ", sub: { dr: HS } },
         },

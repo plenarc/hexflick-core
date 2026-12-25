@@ -59,7 +59,7 @@ function draw(state: State, info: ComputeResult) {
     for (const c of info.cells) {
         let cls = "";
         if (c.kind === "shift") {
-            // A ★ hex has no dir; it lights up while its layer is on.
+            // A handaku hex has no dir; it lights up while its layer is on.
             if (state.shift === c.shiftType && (!c.dir || state.shiftDir === c.dir)) cls = "shifton";
             else if (!state.rootDir) cls = "hint"; // mid-drill: show as a plain cell, no background
         }

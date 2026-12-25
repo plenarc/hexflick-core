@@ -86,8 +86,8 @@ function expandBloom(cells: WorkingCell[], root: WorkingCell, visited: Set<strin
             let p = { x: parent.x, y: parent.y };
             for (const dir of sd.split(".") as Dir[]) p = pos(p.x, p.y, dir);
             const key = parent.key + "." + sd;
-            // A ★ hex (layout HS): a shift cell with no dir, so landing on
-            // it leaves shiftDir alone.
+            // A handaku hex (layout HS): a shift cell with no dir, so
+            // landing on it leaves shiftDir alone.
             if (isShift(e)) {
                 cells.push(shiftCell(key, p, e.shift));
                 continue;
@@ -129,9 +129,9 @@ function curRoot(st: State): string {
 //  - the shift hexes (center's u/d) are permanent; landing on one toggles
 //    the layer (re-shift), and that instant's selection is "current root
 //    char after the shift" (e.g. shi -> ji, ke -> ge)
-//  - while a hex with an `outer` layer is the one that shifted, a ★ hex
-//    appears just outside it; voiced chars may carry their own ★ in their
-//    sub map. Landing on a ★ switches to its layer (ba -> pa)
+//  - while a hex with an `outer` layer is the one that shifted, a handaku
+//    hex appears just outside it; voiced chars may carry their own handaku
+//    hex in their sub map. Landing on one switches to its layer (ba -> pa)
 //  - moving CANCEL px+ away from the selected cell (= not over any cell)
 //    means releasing commits nothing
 function buildCells(st: State): WorkingCell[] {
@@ -242,8 +242,8 @@ export function compute(
         // it does not re-toggle (edge-detected via lastSel).
         if (state.lastSel !== best.key) {
             state.shift = state.shift === best.shiftType ? null : (best.shiftType ?? null);
-            // A ★ hex has no dir: it keeps the hex that shifted (and so
-            // its own ★) unless the shift is turned off.
+            // A handaku hex has no dir: it keeps the hex that shifted (and
+            // so that hex's handaku hex) unless the shift is turned off.
             if (best.dir) state.shiftDir = state.shift ? best.dir : null;
             else if (!state.shift) state.shiftDir = null;
             cells = buildCells(state);

@@ -112,8 +112,8 @@ describe("daku / handaku / small and reverting", () => {
     it("あ>下>中心", () => {
         expect(drive("a", ["sh:d", "c"]).char).toBe("ぁ");
     });
-    it("は>ふ>仮想ふ>ふぇ>中心(戻り)", () => {
-        expect(drive("ha", ["dl", "dl.dl", "dl.dl.dl", "c"]).char).toBe("は");
+    it("は>ふ>ふぁ>ふぇ>中心(戻り)", () => {
+        expect(drive("ha", ["dl", "dl.ul", "dl.ul.ul", "c"]).char).toBe("は");
     });
     it("か>く>ぐ(=下HEX位置と同座標。誤ってが[濁点トグル]にならない)", () => {
         expect(drive("ka", ["dl", "dl.dr"]).char).toBe("ぐ");
@@ -144,84 +144,92 @@ describe("daku / handaku / small and reverting", () => {
     });
 });
 
-// Fu shows only a virtual fu at its dl; fa/fi/fe/fo appear around the
-// virtual fu (u / ul / dl / d) once it is visited.
-describe("virtual fu (fu > virtual fu > gairaion)", () => {
-    it("ふ: only the virtual fu appears, no fa/fi/fe/fo yet", () => {
+// Fu shows only fa at its ul; fi/fe/fo appear around fa (u / ul / dl)
+// once fa is visited.
+describe("fu > fa > fi / fe / fo", () => {
+    it("ふ: only ふぁ appears, nothing at ふ's dl, no fi/fe/fo yet", () => {
         const keys = drive("ha", ["dl"]).cells.map((c) => c.key);
-        expect(keys).toContain("dl.dl");
-        expect(keys.filter((k) => k.startsWith("dl.dl."))).toEqual([]);
+        expect(keys).toContain("dl.ul");
+        expect(keys).not.toContain("dl.dl");
+        expect(keys.filter((k) => k.startsWith("dl.ul."))).toEqual([]);
     });
-    it("releasing on the virtual fu gives ふ", () => {
-        expect(drive("ha", ["dl", "dl.dl"]).char).toBe("ふ");
+    it("ふ>ふぁ", () => {
+        expect(drive("ha", ["dl", "dl.ul"]).char).toBe("ふぁ");
     });
     it.each([
-        ["dl.dl.u", "ふぁ"],
-        ["dl.dl.ul", "ふぃ"],
-        ["dl.dl.dl", "ふぇ"],
-        ["dl.dl.d", "ふぉ"],
-    ])("ふ>仮想ふ>%s is %s", (key, want) => {
-        expect(drive("ha", ["dl", "dl.dl", key]).char).toBe(want);
+        ["dl.ul.u", "ふぃ"],
+        ["dl.ul.ul", "ふぇ"],
+        ["dl.ul.dl", "ふぉ"],
+    ])("ふ>ふぁ>%s is %s", (key, want) => {
+        expect(drive("ha", ["dl", "dl.ul", key]).char).toBe(want);
     });
-    it("ふ>(straight left toward ふぃ) without the virtual fu cancels instead of giving ふぁ", () => {
-        expect(drive("ha", ["dl", "dl.dl.ul"]).char).not.toBe("ふぁ");
+    it.each([
+        ["dl.ul.ul", "ふぇ"],
+        ["dl.ul.dl", "ふぉ"],
+    ])("ふ>%s in a straight line still passes ふぁ and gives %s", (key, want) => {
+        expect(drive("ha", ["dl", key]).char).toBe(want);
+    });
+    it("ふぃ only appears after ふぁ: ふ>(straight to ふぃ's spot) is not ふぃ", () => {
+        expect(drive("ha", ["dl", "dl.ul.u"]).char).not.toBe("ふぃ");
     });
     it("ふ>下HEX is ぶ (fo no longer sits on the down hex)", () => {
         expect(drive("ha", ["dl", "sh:d"]).char).toBe("ぶ");
     });
     it.each([
-        ["dl.dl.u", "ぶぁ"],
-        ["dl.dl.ul", "ぶぃ"],
-        ["dl.dl.dl", "ぶぇ"],
-        ["dl.dl.d", "ぶぉ"],
-    ])("は>上>ぶ>仮想ぶ>%s is %s", (key, want) => {
-        expect(drive("ha", ["sh:u", "dl", "dl.dl", key]).char).toBe(want);
+        ["dl.ul", "ぶぁ"],
+        ["dl.ul.u", "ぶぃ"],
+        ["dl.ul.ul", "ぶぇ"],
+        ["dl.ul.dl", "ぶぉ"],
+    ])("は>上>ぶ>%s is %s", (key, want) => {
+        const keys = key === "dl.ul" ? ["sh:u", "dl", key] : ["sh:u", "dl", "dl.ul", key];
+        expect(drive("ha", keys).char).toBe(want);
     });
 });
 
-// A voiced char shows a ★ on its outer side; landing on it gives handaku.
-describe("handaku ★ hex", () => {
-    it("は>上:ば>上:★ is ぱ", () => {
+// A voiced char shows a handaku hex on its outer side; landing on it gives
+// handaku.
+describe("handaku hex", () => {
+    it("は>上:ば>上:半濁点HEX is ぱ", () => {
         expect(drive("ha", ["sh:u", "sh:u.u"]).char).toBe("ぱ");
     });
-    it("は>下:ば>下:★ is ぱ", () => {
+    it("は>下:ば>下:半濁点HEX is ぱ", () => {
         expect(drive("ha", ["sh:d", "sh:d.d"]).char).toBe("ぱ");
     });
-    it("は>へ>上HEX:べ>上:★ is ぺ", () => {
+    it("は>へ>上HEX:べ>上:半濁点HEX is ぺ", () => {
         expect(drive("ha", ["ur", "sh:u", "sh:u.u"]).char).toBe("ぺ");
     });
-    it("は>上:ば>右下:べ>右上:★ is ぺ", () => {
+    it("は>上:ば>右下:べ>右上:半濁点HEX is ぺ", () => {
         expect(drive("ha", ["sh:u", "ur", "ur.ur"]).char).toBe("ぺ");
     });
-    it("は>上:ば>ぼ>右下:★ is ぽ", () => {
+    it("は>上:ば>ぼ>右下:半濁点HEX is ぽ", () => {
         expect(drive("ha", ["sh:u", "dr", "dr.dr"]).char).toBe("ぽ");
     });
-    it("は>上:ば>ぶ>下:★ is ぷ", () => {
-        expect(drive("ha", ["sh:u", "dl", "dl.d"]).char).toBe("ぷ");
+    it("は>上:ば>ぶ>左下:半濁点HEX is ぷ", () => {
+        expect(drive("ha", ["sh:u", "dl", "dl.dl"]).char).toBe("ぷ");
     });
-    it("ふ>下HEX:ぶ>下:★ is ぷ", () => {
+    it("ふ>下HEX:ぶ>下:半濁点HEX is ぷ", () => {
         expect(drive("ha", ["dl", "sh:d", "sh:d.d"]).char).toBe("ぷ");
     });
-    it("leaving a char's ★ keeps handaku: は>上>べ>★>べ is ぺ", () => {
+    it("leaving a char's handaku hex keeps handaku: は>上>べ>半濁点HEX>べ is ぺ", () => {
         expect(drive("ha", ["sh:u", "ur", "ur.ur", "ur"]).char).toBe("ぺ");
     });
-    it("returning from the hex's ★ crosses the hex, which toggles back: は>上>★>中心 is ば", () => {
+    it("returning from the shift hex's handaku hex crosses the shift hex, which toggles back: は>上>半濁点HEX>中心 is ば", () => {
         expect(drive("ha", ["sh:u", "sh:u.u", "c"]).char).toBe("ば");
     });
-    it("no ★ before shifting: は shows none, は>へ shows none", () => {
+    it("no handaku hex before shifting: は shows none, は>へ shows none", () => {
         expect(drive("ha", []).cells.some((c) => c.shiftType === "handaku")).toBe(false);
         expect(drive("ha", ["ur"]).cells.some((c) => c.shiftType === "handaku")).toBe(false);
     });
-    it("the ★ shows ゜ until landed on", () => {
+    it("the handaku hex shows ゜ until landed on", () => {
         const star = drive("ha", ["sh:u"]).cells.find((c) => c.key === "sh:u.u");
         expect(star?.lab).toBe("゜");
     });
-    it("only the hex that shifted gets the outer ★", () => {
+    it("only the shift hex that shifted gets the outer handaku hex", () => {
         const keys = drive("ha", ["sh:u"]).cells.map((c) => c.key);
         expect(keys).toContain("sh:u.u");
         expect(keys).not.toContain("sh:d.d");
     });
-    it("か/さ/た/あ/や rows have no ★", () => {
+    it("か/さ/た/あ/や rows have no handaku hex", () => {
         for (const row of ["ka", "sa", "ta", "a", "ya"] as const) {
             const r = drive(row, ["sh:d", "c"]);
             expect(r.cells.some((c) => c.shiftType === "handaku")).toBe(false);
@@ -274,11 +282,14 @@ describe("gairaion / nesting", () => {
     it("た>濁>づ>左下", () => {
         expect(drive("ta", ["sh:u", "dl", "dl.dl"]).char).toBe("ヅァ");
     });
-    it("は>濁>ぶ>仮想ぶ>上", () => {
-        expect(drive("ha", ["sh:u", "dl", "dl.dl", "dl.dl.u"]).char).toBe("ぶぁ");
+    it("は>濁>ぶ>ぶぁ", () => {
+        expect(drive("ha", ["sh:u", "dl", "dl.ul"]).char).toBe("ぶぁ");
     });
-    it("は>濁>ぶ>★(半濁)>仮想ぷ>上", () => {
-        expect(drive("ha", ["sh:d", "dl", "dl.d", "dl.dl", "dl.dl.u"]).char).toBe("ぷぁ");
+    it("は>濁>ぶ>半濁点HEX>ぷぁ", () => {
+        expect(drive("ha", ["sh:d", "dl", "dl.dl", "dl.ul"]).char).toBe("ぷぁ");
+    });
+    it("は>濁>ぶ>半濁点HEX>ぷぁ>ぷぉ", () => {
+        expect(drive("ha", ["sh:d", "dl", "dl.dl", "dl.ul", "dl.ul.dl"]).char).toBe("ぷぉ");
     });
     it("て>上", () => {
         expect(drive("ta", ["ur", "ur.u"]).char).toBe("てぃ");
