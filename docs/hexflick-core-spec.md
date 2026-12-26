@@ -52,6 +52,7 @@ hexflick-core/
 - `geometry.ts`: `HR / H / HX / HY`, `OFF`, `DIRS`, `pos()`, `zoneOf()`
 - `layout.ts`: `SH`, `Y`, `ROWS`, `HINT`, ヘルパ `isShift / echar / elabel / subOf / layerOf`, および型定義
 - `engine.ts`: `curRoot()`, `buildCells()`, `compute()`, および入力状態 `State` の生成 `createState(row)`
+- `display.ts`: `DEFAULT_LIFT`, `clampLift()`（HEX を指で隠れない位置へ上にずらして描くための量。判定には使わない。issue #14 で追加）
 
 ### 描画・入出力（core に入れない。demo側 `main.ts` に残す）
 - `render / commit / backspace`（テキスト出力）
@@ -129,7 +130,7 @@ export function compute(
 ```
 
 - `compute` は `state` を破壊的に更新する（`shift/rootDir/visited/lastSel`）。これはプロトタイプと同じ設計。1ストロークで同一 State を使い回す。純粋性の観点では「State を明示的に受け渡す」ことで DOM 非依存を担保する（グローバル状態を持たない）。
-- 描画側は `compute()` の返す `cells` を座標そのままに描くだけ。`cx,cy` はキー中心のスクリーン座標を demo 側が与える。
+- 描画側は `compute()` の返す `cells` を、y 座標から `clampLift(cells, lift)` の値を引いて描く（指で隠れないよう上にずらす。画面の上端からははみ出さない）。判定は `cells` の座標そのまま、つまり指の位置で行う。`cx,cy` はキー中心のスクリーン座標を demo 側が与える。
 
 ---
 
