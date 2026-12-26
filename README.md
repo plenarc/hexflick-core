@@ -8,12 +8,15 @@
 
 ## 開発
 
+bun のバージョンは `mise.toml` で固定している。
+
 ```sh
-npm install
-npm run dev       # デモを起動
-npm test          # vitest
-npm run typecheck
-npm run build     # demo/ を dist/ にビルド
+mise install      # bun を入れる
+bun install
+bun run dev       # デモを起動
+bun run test      # vitest (bun test だと bun 内蔵のテストランナーになる)
+bun run typecheck
+bun run build     # demo/ を dist/ にビルド
 ```
 
 ## 先行技術について

@@ -20,7 +20,3 @@
 ## ブランチ命名規則
 
 `/start-issue` を含め、ブランチ名は `.claude/rules/branch-nabing-rules.md` に従う。
-
-## 未確定・保留事項（TODO）
-
-- パッケージマネージャ: npm → bun への移行を予定。移行後は `mise` でbunのバージョンを管理する。移行自体はまだ未着手。
