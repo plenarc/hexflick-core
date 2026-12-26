@@ -3,7 +3,7 @@
 フラットトップ正六角形のハニカム配置による6方向フリック日本語入力方式「HEXフリック」の、プラットフォーム非依存な入力ロジック（`src/`）と、それをブラウザで動かす公開デモ（`demo/`）。
 
 - `src/`: DOM・window・イベントに一切依存しない純粋なTypeScript。将来 Kotlin (Android IME) へ移植する際の正解テストベクタもここに置く。
-- `demo/`: `src/` を読み込むだけの薄いブラウザデモ（GitHub Pages でホスト予定）。
+- `demo/`: `src/` を読み込むだけの薄いブラウザデモ。GitHub Pages で公開している: https://plenarc.github.io/hexflick-core/
 - かな漢字変換は対象外。本ライブラリが出力するのは確定したかな文字列まで。
 
 ## 開発
@@ -17,7 +17,14 @@ bun run dev       # デモを起動
 bun run test      # vitest (bun test だと bun 内蔵のテストランナーになる)
 bun run typecheck
 bun run build     # demo/ を dist/ にビルド
+bun run preview   # ビルド結果を確認 (http://localhost:4173/hexflick-core/)
 ```
+
+## デモの公開
+
+`main` への push で `.github/workflows/deploy.yml` が `bun run build` を実行し、`dist/` を GitHub Pages に公開する。Actions タブから手動でも実行できる。
+
+公開 URL がサブパス `/hexflick-core/` になるため、`vite.config.ts` でビルドとプレビューのときだけ `base` を `/hexflick-core/` にしている（`bun run dev` は `/` のまま）。
 
 ## 先行技術について
 
