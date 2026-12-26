@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # mise.toml に固定した bun を入れる
+      - uses: jdx/mise-action@v5
+
+      - run: bun install --frozen-lockfile
+
+      - run: bun run typecheck
+
+      # bun test は bun 内蔵のランナーになるので、vitest を動かす bun run test を使う
+      - run: bun run test
