@@ -92,13 +92,13 @@ const P = (c: string, sub?: SubMap): Entry => ({ c, lab: HINT.handaku, hint: tru
 
 // Youon placed directly around a cell, with no ya relay: ya above, yu at
 // its ul and yo at its ur. Used around the up shift hex (shi > up hex =
-// ji) and by route 2's gi / pi (ki > gi, hi > bi > pi).
+// ji), by route 2's gi / ji (ki > gi, shi > ji) and by pi (hi > bi > pi,
+// ba > bi > pi).
 const YX = (ya: string, yu: string, yo: string): SubMap => ({ u: ya, ul: yu, ur: yo });
 
-// Pi with its youon directly around it (route 2 and hi > up hex).
+// Pi with its youon directly around it, the same under hi > bi (route 2),
+// ba > bi (route 1) and hi > up hex.
 const PIX: Entry = P("ぴ", YX("ぴゃ", "ぴゅ", "ぴょ"));
-// Route 1's pi (ba > bi > pi) keeps pya as the relay.
-const PI: Entry = P("ぴ", { u: YA("ぴゃ", "ぴゅ", "ぴょ") });
 
 export const ROWS: Record<RowKey, Row> = {
     a: {
@@ -137,7 +137,7 @@ export const ROWS: Record<RowKey, Row> = {
     sa: {
         base: {
             c: "さ",
-            ul: Y("し", "しゃ", "しゅ", "しょ", { ul: D("じ", { u: YA("じゃ", "じゅ", "じょ") }) }),
+            ul: Y("し", "しゃ", "しゅ", "しょ", { ul: D("じ", YX("じゃ", "じゅ", "じょ")) }),
             dl: { c: "す", sub: { dl: D("ず") } },
             ur: { c: "せ", sub: { ur: D("ぜ") } },
             dr: { c: "そ", sub: { dr: D("ぞ") } },
@@ -211,7 +211,7 @@ export const ROWS: Record<RowKey, Row> = {
             // hi > up hex = bi: pi above the hex (in place of pa's handaku
             // hex) shows pya / pyu / pyo directly; bya at the hex's ur.
             ul: {
-                ...Y("び", "びゃ", "びゅ", "びょ", { ul: PI }),
+                ...Y("び", "びゃ", "びゅ", "びょ", { ul: PIX }),
                 hex: {
                     u: PIX,
                     ur: YA("びゃ", "びゅ", "びょ"),

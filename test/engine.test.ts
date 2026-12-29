@@ -171,11 +171,14 @@ describe("route 2: char > straight out = daku char", () => {
         expect(drive("ka", ["dl", "sh:d"]).char).toBe("ぐ");
     });
     it.each([
-        // route 2's gya / gyu / gyo sit directly around gi (no relay)
+        // route 2's gya / gyu / gyo and ja / ju / jo sit directly around
+        // gi / ji (no relay)
         ["ka", ["ul", "ul.ul", "ul.ul.u"], "ぎゃ"],
         ["ka", ["ul", "ul.ul", "ul.ul.ul"], "ぎゅ"],
         ["ka", ["ul", "ul.ul", "ul.ul.ur"], "ぎょ"],
-        ["sa", ["ul", "ul.ul", "ul.ul.u", "ul.ul.u.ur"], "じょ"],
+        ["sa", ["ul", "ul.ul", "ul.ul.u"], "じゃ"],
+        ["sa", ["ul", "ul.ul", "ul.ul.ul"], "じゅ"],
+        ["sa", ["ul", "ul.ul", "ul.ul.ur"], "じょ"],
         ["ta", ["ul", "ul.ul", "ul.ul.u"], "ぢゃ"],
         // dya keeps dyu at its u (ta is in the leftmost column)
         ["ta", ["ul", "ul.ul", "ul.ul.u", "ul.ul.u.u"], "ぢゅ"],
@@ -202,13 +205,16 @@ describe("route 2: char > straight out = daku char", () => {
         expect(r.selCell.lab).toBe(want);
         expect(r.cancel).toBe(false);
     });
-    it("か>き>ぎ shows ぎゅ・ぎゃ・ぎょ directly; ぎょ takes きゃ's place", () => {
-        const r = drive("ka", ["ul", "ul.ul"]);
-        const subs = r.cells.filter((c) => c.kind === "sub").map((c) => c.key + ":" + c.ch);
-        expect(subs.sort()).toEqual(["ul.ul:ぎ", "ul.ul.u:ぎゃ", "ul.ul.ul:ぎゅ", "ul.ul.ur:ぎょ"].sort());
-        const gyo = r.cells.find((c) => c.key === "ul.ul.ur")!;
-        const kya = drive("ka", ["ul"]).cells.find((c) => c.key === "ul.u")!;
-        expect([Math.round(gyo.x), Math.round(gyo.y)]).toEqual([Math.round(kya.x), Math.round(kya.y)]);
+    it.each([
+        ["ka", "ぎ", "ぎゃ", "ぎゅ", "ぎょ", "きゃ"],
+        ["sa", "じ", "じゃ", "じゅ", "じょ", "しゃ"],
+    ] as [RowKey, string, string, string, string, string][])("%s>左上>%s shows %s・%s・%s directly; the yo takes %s's place", (row, c, ya, yu, yo) => {
+        const r = drive(row, ["ul", "ul.ul"]);
+        const subs = r.cells.filter((x) => x.kind === "sub").map((x) => x.key + ":" + x.ch);
+        expect(subs.sort()).toEqual(["ul.ul:" + c, "ul.ul.u:" + ya, "ul.ul.ul:" + yu, "ul.ul.ur:" + yo].sort());
+        const yoCell = r.cells.find((x) => x.key === "ul.ul.ur")!;
+        const kya = drive(row, ["ul"]).cells.find((x) => x.key === "ul.u")!;
+        expect([Math.round(yoCell.x), Math.round(yoCell.y)]).toEqual([Math.round(kya.x), Math.round(kya.y)]);
     });
     it("ぎゃ is a plain cell: か>き>ぎ>ぎゃ keeps ぎゅ・ぎょ", () => {
         expect(chs("ka", ["ul", "ul.ul", "ul.ul.u"])).toEqual(["ぎ", "ぎゃ", "ぎゅ", "ぎょ"].sort());
@@ -460,7 +466,8 @@ describe("hi > bi > bya / pi", () => {
         // route 1's び is a base cell, so only its sub cells are listed
         ["ひ ルート1② ば>び", ["sh:u", "ul"], ["びゃ", "ぴ"]],
         ["ひ ルート1③ び>びゃ", ["sh:u", "ul", "ul.u"], ["びゃ", "びゅ", "びょ"]],
-        ["ひ ルート1④ び>ぴ", ["sh:u", "ul", "ul.ul"], ["ぴ", "ぴゃ"]],
+        // route 1's pi shows pya / pyu / pyo directly too
+        ["ひ ルート1④ び>ぴ", ["sh:u", "ul", "ul.ul"], ["ぴ", "ぴゃ", "ぴゅ", "ぴょ"]],
         ["ひ ルート1⑤ ぴ>ぴゃ", ["sh:u", "ul", "ul.ul", "ul.ul.u"], ["ぴ", "ぴゃ", "ぴゅ", "ぴょ"]],
         ["び>ひ brings ひゃ back", ["ul", "ul.ul", "ul"], ["ひゃ", "び"]],
         ["びゃ>び brings ぴ back", ["ul", "ul.ul", "ul.ul.u", "ul.ul"], ["び", "びゃ", "ぴ"]],
@@ -485,7 +492,9 @@ describe("hi > bi > bya / pi", () => {
         ["は>上HEX:ば>び>びゃ>びゅ", "びゅ", ["sh:u", "ul", "ul.u", "ul.u.ul"]],
         ["は>上HEX:ば>び>びゃ>びょ", "びょ", ["sh:u", "ul", "ul.u", "ul.u.ur"]],
         ["は>上HEX:ば>び>ぴ", "ぴ", ["sh:u", "ul", "ul.ul"]],
-        ["は>上HEX:ば>び>ぴ>ぴゃ>ぴょ", "ぴょ", ["sh:u", "ul", "ul.ul", "ul.ul.u", "ul.ul.u.ur"]],
+        ["は>上HEX:ば>び>ぴ>ぴゃ", "ぴゃ", ["sh:u", "ul", "ul.ul", "ul.ul.u"]],
+        ["は>上HEX:ば>び>ぴ>ぴゅ", "ぴゅ", ["sh:u", "ul", "ul.ul", "ul.ul.ul"]],
+        ["は>上HEX:ば>び>ぴ>ぴょ", "ぴょ", ["sh:u", "ul", "ul.ul", "ul.ul.ur"]],
         ["は>下HEX:ば>び>びゃ", "びゃ", ["sh:d", "ul", "ul.u"]],
     ] as [string, string, string[]][])("%s is %s", (_name, ch, keys) => {
         const r = drive("ha", keys);
