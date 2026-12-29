@@ -61,7 +61,7 @@ describe("shift hex toggle (sa row)", () => {
         expect(drive("sa", ["ul", "sh:u", "ul", "sh:u"]).char).toBe("し");
     });
     it("さ>し>右上>上>右上 reaches じょ", () => {
-        expect(drive("sa", ["ul", "sh:u", "ul.u", "ul.u.ur"]).char).toBe("じょ");
+        expect(drive("sa", ["ul", "sh:u", "sh:u.u", "sh:u.u.ur"]).char).toBe("じょ");
     });
 });
 
@@ -92,7 +92,7 @@ describe("mid-gesture re-shift (sa row)", () => {
         expect(drive("sa", ["ul", "ul.u", "ul", "sh:u"]).char).toBe("じ");
     });
     it("し>しゃ>し>右上HEX>上", () => {
-        expect(drive("sa", ["ul", "ul.u", "ul", "sh:u", "ul.u"]).char).toBe("じゃ");
+        expect(drive("sa", ["ul", "ul.u", "ul", "sh:u", "sh:u.u"]).char).toBe("じゃ");
     });
 });
 
@@ -346,8 +346,9 @@ describe("returning to the center hides the youon", () => {
         const keys = drive("ka", ["ul", "ul.u", "ul"]).cells.filter((c) => c.kind === "sub").map((c) => c.key);
         expect(keys.sort()).toEqual(["ul.u", "ul.ul"]);
     });
-    it("さ>し>しゃ>右上HEX>右上 は じょ (シフトHEXでは訪問を忘れない)", () => {
-        expect(drive("sa", ["ul", "ul.u", "sh:u", "ul.u.ur"]).char).toBe("じょ");
+    it("さ>し>しゃ>右上HEX では しゃ の先が消え、じ の上に じゃ が出る", () => {
+        const keys = drive("sa", ["ul", "ul.u", "sh:u"]).cells.filter((c) => c.kind === "sub").map((c) => c.key);
+        expect(keys).toEqual(["sh:u.u"]);
     });
     it("ふ>ふぁ>ひ>ふ では ふぁ を踏み直すまで ふぃ などが出ない", () => {
         const keys = drive("ha", ["dl", "dl.ul", "ul", "dl"]).cells.map((c) => c.key);
@@ -517,6 +518,71 @@ describe("hi > bi > bya / pi", () => {
     });
     it("ひ>(び を通らず びゃ の位置へ) does not give びゃ", () => {
         expect(drive("ha", ["ul", "ul.ul.u"]).char).not.toBe("びゃ");
+    });
+});
+
+// Char > up hex (shi > up hex = ji): the youon shows around the up hex
+// instead of around the char (ja above it), and the char's own panels
+// (sha) go away. hi > up hex = bi shows pi above the hex (in place of pa's
+// handaku hex) and bya at its ur. From the center (route 1) nothing
+// changes.
+describe("char > up hex: youon around the hex", () => {
+    const subs = (row: RowKey, keys: string[]) =>
+        drive(row, keys)
+            .cells.filter((c) => c.kind === "sub")
+            .map((c) => c.key + ":" + c.ch)
+            .sort();
+    it.each([
+        ["sa", "じ", "じゃ", "じゅ", "じょ"],
+        ["ka", "ぎ", "ぎゃ", "ぎゅ", "ぎょ"],
+        ["ta", "ぢ", "ぢゃ", "ぢゅ", "ぢょ"],
+    ] as [RowKey, string, string, string, string][])("%s: 左上>上HEX = %s、上に %s (%s / %s)", (row, c, ya, yu, yo) => {
+        expect(drive(row, ["ul", "sh:u"]).char).toBe(c);
+        expect(subs(row, ["ul", "sh:u"])).toEqual(["sh:u.u:" + ya]);
+        expect(drive(row, ["ul", "sh:u", "sh:u.u"]).char).toBe(ya);
+        expect(drive(row, ["ul", "sh:u", "sh:u.u", "sh:u.u.ul"]).char).toBe(yu);
+        expect(drive(row, ["ul", "sh:u", "sh:u.u", "sh:u.u.ur"]).char).toBe(yo);
+    });
+    it("ひ トグル② は>ひ>上HEX = び: 上に ぴ (゜)、右上に びゃ。ひゃ と ぱ の半濁点HEX は出ない", () => {
+        const r = drive("ha", ["ul", "sh:u"]);
+        expect(r.char).toBe("び");
+        expect(subs("ha", ["ul", "sh:u"])).toEqual(["sh:u.u:ぴ", "sh:u.ur:びゃ"]);
+        expect(r.cells.find((c) => c.key === "sh:u.u")?.lab).toBe("゜");
+        expect(r.cells.some((c) => c.shiftType === "handaku")).toBe(false);
+    });
+    it.each([
+        ["ぴ", ["sh:u.u"]],
+        ["ぴゃ", ["sh:u.u", "sh:u.u.u"]],
+        ["ぴゅ", ["sh:u.u", "sh:u.u.ul"]],
+        ["ぴょ", ["sh:u.u", "sh:u.u.ur"]],
+        ["びゃ", ["sh:u.ur"]],
+        ["びゅ", ["sh:u.ur", "sh:u.ur.ul"]],
+        ["びょ", ["sh:u.ur", "sh:u.ur.ur"]],
+    ] as [string, string[]][])("は>ひ>上HEX(び)>… is %s", (want, keys) => {
+        const r = drive("ha", ["ul", "sh:u", ...keys]);
+        expect(r.char).toBe(want);
+        expect(r.cancel).toBe(false);
+    });
+    it("ぴ shows ぴゃ ぴゅ ぴょ directly and hides びゃ; びゃ shows びゅ びょ and hides ぴ", () => {
+        expect(subs("ha", ["ul", "sh:u", "sh:u.u"])).toEqual(
+            ["sh:u.u:ぴ", "sh:u.u.u:ぴゃ", "sh:u.u.ul:ぴゅ", "sh:u.u.ur:ぴょ"].sort(),
+        );
+        expect(subs("ha", ["ul", "sh:u", "sh:u.ur"])).toEqual(
+            ["sh:u.ur:びゃ", "sh:u.ur.ul:びゅ", "sh:u.ur.ur:びょ"].sort(),
+        );
+    });
+    it("toggling back (し>上HEX>じ>上HEX) brings し's own youon back", () => {
+        const r = drive("sa", ["ul", "sh:u", "ul", "sh:u"]);
+        expect(r.char).toBe("し");
+        expect(subs("sa", ["ul", "sh:u", "ul", "sh:u"])).toEqual(["ul.u:しゃ", "ul.ul:じ"].sort());
+    });
+    it("from the center (route 1) nothing changes: は>上HEX shows ぱ's handaku hex, は>上>び>上 = びゃ", () => {
+        expect(drive("ha", ["sh:u"]).cells.some((c) => c.key === "sh:u.u" && c.shiftType === "handaku")).toBe(true);
+        expect(drive("ha", ["sh:u", "ul", "ul.u"]).char).toBe("びゃ");
+        expect(drive("sa", ["sh:u", "ul", "ul.u"]).char).toBe("じゃ");
+    });
+    it("the down hex keeps the char's own youon: さ>し>下HEX>上 = じゃ", () => {
+        expect(drive("sa", ["ul", "sh:d", "ul.u"]).char).toBe("じゃ");
     });
 });
 

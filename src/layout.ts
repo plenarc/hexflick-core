@@ -20,7 +20,10 @@ export type Entry =
     // in `c` as the label too — mirroring the shift hex's hover reveal.
     // solo: true hides this cell's siblings while it is visited, so its own
     // children can take their places (hi > bi hides hya / hyu / hyo).
-    | { c: string; lab?: string; hint?: boolean; solo?: boolean; sub?: SubMap }
+    // hex: on a base cell, a sub map shown around the up shift hex instead
+    // of this char's own sub map, while that hex has just switched this
+    // char's layer (shi > up hex = ji shows ja above the hex).
+    | { c: string; lab?: string; hint?: boolean; solo?: boolean; sub?: SubMap; hex?: SubMap }
     // outer: on a shift hex, the layer of the handaku hex that appears just
     // outside it while that hex's shift is on (ha: ba -> pa above it).
     | { shift: ShiftType; outer?: ShiftType };
@@ -66,7 +69,7 @@ const HS: Entry = { shift: "handaku" };
 // ya is solo, so it hides the char's other children (e.g. the daku char
 // straight out from ki). extra adds those other children.
 const YA = (ya: string, yu: string, yo: string): Entry => ({ c: ya, solo: true, sub: { ul: yu, ur: yo } });
-const Y = (c: string, ya: string, yu: string, yo: string, extra: SubMap = {}): Entry => ({
+const Y = (c: string, ya: string, yu: string, yo: string, extra: SubMap = {}): Extract<Entry, { c: string }> => ({
     c,
     sub: { u: YA(ya, yu, yo), ...extra },
 });
@@ -100,6 +103,10 @@ const P = (c: string, sub?: SubMap): Entry => ({ c, lab: HINT.handaku, hint: tru
 // Pi and its youon, the same under hi > bi (route 2) and ba > bi (route 1).
 const PI: Entry = P("ぴ", { u: YA("ぴゃ", "ぴゅ", "ぴょ") });
 
+// The youon reached through the up shift hex from the char (shi > up hex
+// = ji): ya sits above the hex, relaying yu / yo as usual.
+const HY = (ya: string, yu: string, yo: string): SubMap => ({ u: YA(ya, yu, yo) });
+
 export const ROWS: Record<RowKey, Row> = {
     a: {
         base: {
@@ -128,7 +135,7 @@ export const ROWS: Record<RowKey, Row> = {
         },
         daku: {
             c: "が",
-            ul: Y("ぎ", "ぎゃ", "ぎゅ", "ぎょ"),
+            ul: { ...Y("ぎ", "ぎゃ", "ぎゅ", "ぎょ"), hex: HY("ぎゃ", "ぎゅ", "ぎょ") },
             dl: "ぐ",
             ur: "げ",
             dr: "ご",
@@ -146,7 +153,7 @@ export const ROWS: Record<RowKey, Row> = {
         },
         daku: {
             c: "ざ",
-            ul: Y("じ", "じゃ", "じゅ", "じょ"),
+            ul: { ...Y("じ", "じゃ", "じゅ", "じょ"), hex: HY("じゃ", "じゅ", "じょ") },
             dl: "ず",
             ur: "ぜ",
             dr: "ぞ",
@@ -170,7 +177,7 @@ export const ROWS: Record<RowKey, Row> = {
         },
         daku: {
             c: "だ",
-            ul: Y("ぢ", "ぢゃ", "ぢゅ", "ぢょ"),
+            ul: { ...Y("ぢ", "ぢゃ", "ぢゅ", "ぢょ"), hex: HY("ぢゃ", "ぢゅ", "ぢょ") },
             dl: "づ",
             ur: { c: "で", sub: { u: "でぃ" } },
             dr: { c: "ど", sub: { ur: "どぅ" } },
@@ -208,7 +215,15 @@ export const ROWS: Record<RowKey, Row> = {
         // finger stays on one after switching.
         daku: {
             c: "ば",
-            ul: Y("び", "びゃ", "びゅ", "びょ", { ul: PI }),
+            // hi > up hex = bi: pi above the hex (in place of pa's handaku
+            // hex) shows pya / pyu / pyo directly; bya at the hex's ur.
+            ul: {
+                ...Y("び", "びゃ", "びゅ", "びょ", { ul: PI }),
+                hex: {
+                    u: P("ぴ", { u: "ぴゃ", ul: "ぴゅ", ur: "ぴょ" }),
+                    ur: YA("びゃ", "びゅ", "びょ"),
+                },
+            },
             dl: F("ぶ", "ぶぁ", "ぶぃ", "ぶぇ", "ぶぉ", { dl: HS }),
             ur: { c: "べ", sub: { ur: HS } },
             dr: { c: "ぼ", sub: { dr: HS } },
@@ -293,6 +308,9 @@ export const elabel = (e: CharEntry): string =>
 
 export const subOf = (e: Entry | undefined): SubMap | null =>
     e != null && typeof e === "object" && "sub" in e && e.sub ? e.sub : null;
+
+export const hexOf = (e: Entry | undefined): SubMap | null =>
+    e != null && typeof e === "object" && "hex" in e && e.hex ? e.hex : null;
 
 // Structural param (not engine.ts's State) to avoid a circular import.
 export const layerOf = (st: { row: Row; shift: ShiftType | null }): Layer =>
