@@ -326,8 +326,11 @@ describe("returning to the center hides the youon", () => {
         expect(r.char).toBe(want);
         expect(subs(r)).toEqual([]);
     });
-    it.each(YOUON_ROWS)("%s行: 左上>ゃ(上)>中心 でも拗音が消える", (row, want) => {
-        const r = drive(row, ["ul", "ul.u", "c"]);
+    // ya -> center in a straight line runs exactly as far from the char as
+    // from the up hex (a tie the float rounding decides), so go back via
+    // the char.
+    it.each(YOUON_ROWS)("%s行: 左上>ゃ(上)>左上>中心 でも拗音が消える", (row, want) => {
+        const r = drive(row, ["ul", "ul.u", "ul", "c"]);
         expect(r.char).toBe(want);
         expect(subs(r)).toEqual([]);
     });
