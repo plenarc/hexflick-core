@@ -103,6 +103,7 @@ export interface State {
   row: Row; cx: number; cy: number;
   shift: ShiftType | null; shiftDir: Dir | null;
   rootDir: Dir | null;   // 最後に選んだ base セルの方向(二段目の有無を問わない)。シフトHEXはこの文字を切り替える(け→げ)
+  handakuOnHex: boolean; // 半濁点HEXを出す場所。true = 最後に乗ったシフトHEXの外側、false = 最後に乗った文字の外側
   visited: Set<string>;
   lastSel: string | null;
 }
@@ -129,7 +130,7 @@ export function compute(
 ): ComputeResult;
 ```
 
-- `compute` は `state` を破壊的に更新する（`shift/rootDir/visited/lastSel`）。これはプロトタイプと同じ設計。1ストロークで同一 State を使い回す。純粋性の観点では「State を明示的に受け渡す」ことで DOM 非依存を担保する（グローバル状態を持たない）。
+- `compute` は `state` を破壊的に更新する（`shift/rootDir/handakuOnHex/visited/lastSel`）。これはプロトタイプと同じ設計。1ストロークで同一 State を使い回す。純粋性の観点では「State を明示的に受け渡す」ことで DOM 非依存を担保する（グローバル状態を持たない）。
 - 描画側は `compute()` の返す `cells` を、y 座標から `clampLift(cells, lift)` の値を引いて描く（指で隠れないよう上にずらす。画面の上端からははみ出さない）。判定は `cells` の座標そのまま、つまり指の位置で行う。`cx,cy` はキー中心のスクリーン座標を demo 側が与える。
 
 ---
@@ -148,6 +149,11 @@ export function compute(
      - シフトHEX（ば / べ / び …）: シフトしたHEXのすぐ外側（上HEXなら上、下HEXなら下）。は>上>半濁点HEX = ぱ、は>へ>上HEX(べ)>半濁点HEX = ぺ。
      - べ・ぼ・ぶ: そのセルの外側（右上 / 右下 / 左下）。は>上>べ>半濁点HEX = ぺ、は>上>ぶ>半濁点HEX = ぷ。
      - び: 周りが びゃ びゅ びょ と上HEX で埋まるため未対応（ひ>上HEX(び)>半濁点HEX = ぴ は使える）。
+     - **出るのは 1 か所だけ**: 最後に乗ったのがシフトHEXならそのすぐ外側、文字のセル（base / sub）ならその文字の外側にだけ出す。すでに通り過ぎた文字の半濁点HEXは消す。半濁点HEXと中心に乗っても、どちらに出すかは変わらない。
+       - は>上(ば)>右下(べ): べ の右上にだけ出す。上HEX の上（ぱ）は消える。
+       - は>右上(へ)>上HEX(べ)>上: 上HEX の上の半濁点HEX で ぺ。べ（右上の位置）の右上には出さない。
+       - は>上(ば)>び: び は半濁点HEXを持たないので、どこにも出ない。
+       - は>上>ぶ>ぶぁ: ぶぁ は ぶ の子なので、ぶ の左下の半濁点HEXが残る。
      - 半濁点HEXは半濁点の層でも同じ位置に残る。シフトHEXの外側の半濁点HEXから上下HEXを通って戻ると、トグルで濁点に戻る（は>上>半濁点HEX>中心 = ば）。
    - か/さ/た行（濁点）・あ/や行（小）には半濁点HEXが無く、従来どおり。
 4. **ふ の外来音**: ふ に乗ると、ふ の左上に ふぁ だけが出る（ふ の左下には何も出さない）。ふぁ に乗ると、ふぁ の 上=ふぃ・左上=ふぇ・左下=ふぉ が出る（ふぁ を踏まないと出ない）。ぶ / ぷ も同じ形。ふぉ が下HEXの位置から外れるので、ふ>下HEX = ぶ が使える。
@@ -229,6 +235,11 @@ export function compute(
 | は>ふ>下HEX(ぶ)>半濁点HEX(下) | ぷ | false |
 | は>上>べ>半濁点HEX>べ | ぺ | false |
 | は>上>半濁点HEX>中心(上HEXを通ってトグル) | ば | false |
+| は>上>べ（上HEX の上の半濁点HEXは消え、べ の右上にだけ出る） | べ | false |
+| は>へ>上HEX(べ)（べ の右上の半濁点HEXは消え、上HEX の上にだけ出る） | べ | false |
+| は>ほ>下HEX(ぼ)>半濁点HEX(下) / は>ひ>上HEX(び)>半濁点HEX(上) | ぽ / ぴ | false |
+| は>上>び（半濁点HEXはどこにも出ない） | び | false |
+| は>へ>上HEX>半濁点HEX>へ（上HEXを通ってトグル。べ の右上にだけ出る） | べ | false |
 
 ### 子を選んでからシフトHEXへ
 | 操作 | 期待 | cancel |
