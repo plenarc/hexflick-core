@@ -213,8 +213,8 @@ function buildCells(st: State): WorkingCell[] {
         if (root && subOf(root.entry)) expandBloom(cells, root, st);
     }
 
-    // Same-coordinate collisions favor the bloom (e.g. fuo lands on the
-    // shift hex's position).
+    // Same-coordinate collisions favor the bloom over a shift hex or the
+    // center.
     const seen: Record<string, number> = {};
     const out: WorkingCell[] = [];
     for (const c of cells) {
@@ -291,11 +291,11 @@ export function compute(
     }
 
     // Regular cell: record visit and update root. Landing on a cell also
-    // forgets visits below it, so returning to a parent (fa -> fu) hides
-    // the panels its child revealed (fi / fe / fo) until revisited. The
+    // forgets visits below it, so returning to a parent (kya -> ki) hides
+    // the panels its child revealed (kyu / kyo) until revisited. The
     // center and the base cells sit above every other visit, so landing on
-    // one forgets all of them (ki -> ka hides kya; fu > fa > ka > fu does
-    // not bring fi back without fa).
+    // one forgets all of them (ki -> ka hides kya; ki > kya > ka > ki does
+    // not bring kyu back without kya).
     if (best.kind === "center" || best.kind === "base") state.visited.clear();
     const below = best.key + ".";
     for (const k of state.visited) if (k.startsWith(below)) state.visited.delete(k);

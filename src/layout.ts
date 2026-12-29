@@ -74,15 +74,6 @@ const Y = (c: string, ya: string, yu: string, yo: string, extra: SubMap = {}): E
     sub: { u: YA(ya, yu, yo), ...extra },
 });
 
-// Fu and its gairaion: fu shows only fa at its ul; fi/fe/fo appear around
-// fa (u / ul / dl) once fa is visited. This leaves fu's dl free (for the
-// daku / handaku char straight out) and keeps fo off the down shift hex.
-const FA = (a: string, i: string, e: string, o: string): SubMap => ({ ul: { c: a, sub: { u: i, ul: e, dl: o } } });
-const F = (c: string, a: string, i: string, e: string, o: string, extra: SubMap = {}): Entry => ({
-    c,
-    sub: { ...FA(a, i, e, o), ...extra },
-});
-
 export const HINT: Record<ShiftType, string> = {
     daku: "゛",
     handaku: "゜",
@@ -99,13 +90,15 @@ const D = (c: string, sub?: SubMap): Entry => ({ c, lab: HINT.daku, hint: true, 
 // The handaku counterpart of D (bi > ul = pi), hidden behind HINT.handaku.
 const P = (c: string, sub?: SubMap): Entry => ({ c, lab: HINT.handaku, hint: true, solo: true, ...(sub ? { sub } : {}) });
 
+// Youon placed directly around a cell, with no ya relay: ya above, yu at
+// its ul and yo at its ur. Used around the up shift hex (shi > up hex =
+// ji), by route 2's gi / ji (ki > gi, shi > ji) and by pi (hi > bi > pi,
+// ba > bi > pi).
+const YX = (ya: string, yu: string, yo: string): SubMap => ({ u: ya, ul: yu, ur: yo });
 
-// Pi and its youon, the same under hi > bi (route 2) and ba > bi (route 1).
-const PI: Entry = P("ぴ", { u: YA("ぴゃ", "ぴゅ", "ぴょ") });
-
-// The youon reached through the up shift hex from the char (shi > up hex
-// = ji): ya sits above the hex, relaying yu / yo as usual.
-const HY = (ya: string, yu: string, yo: string): SubMap => ({ u: YA(ya, yu, yo) });
+// Pi with its youon directly around it, the same under hi > bi (route 2),
+// ba > bi (route 1) and hi > up hex.
+const PIX: Entry = P("ぴ", YX("ぴゃ", "ぴゅ", "ぴょ"));
 
 export const ROWS: Record<RowKey, Row> = {
     a: {
@@ -126,7 +119,7 @@ export const ROWS: Record<RowKey, Row> = {
     ka: {
         base: {
             c: "か",
-            ul: Y("き", "きゃ", "きゅ", "きょ", { ul: D("ぎ", { u: YA("ぎゃ", "ぎゅ", "ぎょ") }) }),
+            ul: Y("き", "きゃ", "きゅ", "きょ", { ul: D("ぎ", YX("ぎゃ", "ぎゅ", "ぎょ")) }),
             dl: { c: "く", sub: { dl: D("ぐ") } },
             ur: { c: "け", sub: { ur: D("げ") } },
             dr: { c: "こ", sub: { dr: D("ご") } },
@@ -135,7 +128,7 @@ export const ROWS: Record<RowKey, Row> = {
         },
         daku: {
             c: "が",
-            ul: { ...Y("ぎ", "ぎゃ", "ぎゅ", "ぎょ"), hex: HY("ぎゃ", "ぎゅ", "ぎょ") },
+            ul: { ...Y("ぎ", "ぎゃ", "ぎゅ", "ぎょ"), hex: YX("ぎゃ", "ぎゅ", "ぎょ") },
             dl: "ぐ",
             ur: "げ",
             dr: "ご",
@@ -144,7 +137,7 @@ export const ROWS: Record<RowKey, Row> = {
     sa: {
         base: {
             c: "さ",
-            ul: Y("し", "しゃ", "しゅ", "しょ", { ul: D("じ", { u: YA("じゃ", "じゅ", "じょ") }) }),
+            ul: Y("し", "しゃ", "しゅ", "しょ", { ul: D("じ", YX("じゃ", "じゅ", "じょ")) }),
             dl: { c: "す", sub: { dl: D("ず") } },
             ur: { c: "せ", sub: { ur: D("ぜ") } },
             dr: { c: "そ", sub: { dr: D("ぞ") } },
@@ -153,7 +146,7 @@ export const ROWS: Record<RowKey, Row> = {
         },
         daku: {
             c: "ざ",
-            ul: { ...Y("じ", "じゃ", "じゅ", "じょ"), hex: HY("じゃ", "じゅ", "じょ") },
+            ul: { ...Y("じ", "じゃ", "じゅ", "じょ"), hex: YX("じゃ", "じゅ", "じょ") },
             dl: "ず",
             ur: "ぜ",
             dr: "ぞ",
@@ -177,7 +170,7 @@ export const ROWS: Record<RowKey, Row> = {
         },
         daku: {
             c: "だ",
-            ul: { ...Y("ぢ", "ぢゃ", "ぢゅ", "ぢょ"), hex: HY("ぢゃ", "ぢゅ", "ぢょ") },
+            ul: { ...Y("ぢ", "ぢゃ", "ぢゅ", "ぢょ"), hex: YX("ぢゃ", "ぢゅ", "ぢょ") },
             dl: "づ",
             ur: { c: "で", sub: { u: "でぃ" } },
             dr: { c: "ど", sub: { ur: "どぅ" } },
@@ -195,16 +188,16 @@ export const ROWS: Record<RowKey, Row> = {
     ha: {
         base: {
             c: "は",
-            ul: Y("ひ", "ひゃ", "ひゅ", "ひょ", { ul: D("び", { u: YA("びゃ", "びゅ", "びょ"), ul: PI }) }),
-            dl: F("ふ", "ふぁ", "ふぃ", "ふぇ", "ふぉ", {
-                dl: D("ぶ", { ...FA("ぶぁ", "ぶぃ", "ぶぇ", "ぶぉ"), dl: P("ぷ", FA("ぷぁ", "ぷぃ", "ぷぇ", "ぷぉ")) }),
-            }),
-            // Route 2's handaku sits one more cell straight out (he > be > pe).
-            // It is a plain cell masked as ゜ (P), not a handaku hex (HS):
-            // switching to the handaku layer would rebuild he's position as
-            // route 1's pe and lose this tree.
-            ur: { c: "へ", sub: { ur: D("べ", { ur: P("ぺ") }) } },
-            dr: { c: "ほ", sub: { dr: D("ぼ", { dr: P("ぽ") }) } },
+            ul: Y("ひ", "ひゃ", "ひゅ", "ひょ", { ul: D("び", { u: YA("びゃ", "びゅ", "びょ"), ul: PIX }) }),
+            // Fu has no gairaion (fa / fi / fe / fo): only the route 2 bu.
+            dl: { c: "ふ", sub: { dl: D("ぶ", { dl: P("ぷ") }) } },
+            // Route 2's handaku sits one more cell out (he > be > pe). be's ur
+            // and bo's dr run off the screen, so pe sits above be and po
+            // below bo. It is a plain cell masked as ゜ (P), not a handaku
+            // hex (HS): switching to the handaku layer would rebuild he's
+            // position as route 1's pe and lose this tree.
+            ur: { c: "へ", sub: { ur: D("べ", { u: P("ぺ") }) } },
+            dr: { c: "ほ", sub: { dr: D("ぼ", { d: P("ぽ") }) } },
             // Both hexes shift to daku; a handaku hex then appears just
             // outside the hex that was used.
             u: SH("daku", "handaku"),
@@ -218,20 +211,20 @@ export const ROWS: Record<RowKey, Row> = {
             // hi > up hex = bi: pi above the hex (in place of pa's handaku
             // hex) shows pya / pyu / pyo directly; bya at the hex's ur.
             ul: {
-                ...Y("び", "びゃ", "びゅ", "びょ", { ul: PI }),
+                ...Y("び", "びゃ", "びゅ", "びょ", { ul: PIX }),
                 hex: {
-                    u: P("ぴ", { u: "ぴゃ", ul: "ぴゅ", ur: "ぴょ" }),
+                    u: PIX,
                     ur: YA("びゃ", "びゅ", "びょ"),
                 },
             },
-            dl: F("ぶ", "ぶぁ", "ぶぃ", "ぶぇ", "ぶぉ", { dl: HS }),
+            dl: { c: "ぶ", sub: { dl: HS } },
             ur: { c: "べ", sub: { ur: HS } },
             dr: { c: "ぼ", sub: { dr: HS } },
         },
         handaku: {
             c: "ぱ",
             ul: Y("ぴ", "ぴゃ", "ぴゅ", "ぴょ"),
-            dl: F("ぷ", "ぷぁ", "ぷぃ", "ぷぇ", "ぷぉ", { dl: HS }),
+            dl: { c: "ぷ", sub: { dl: HS } },
             ur: { c: "ぺ", sub: { ur: HS } },
             dr: { c: "ぽ", sub: { dr: HS } },
         },
