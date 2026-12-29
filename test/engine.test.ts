@@ -186,6 +186,43 @@ describe("fu > fa > fi / fe / fo", () => {
     });
 });
 
+// Returning to the parent cell hides the panels its child revealed;
+// landing on the child again shows them again.
+describe("returning to the parent hides the child's panels", () => {
+    const below = (keys: string[], prefix: string) =>
+        keys.filter((k) => k.startsWith(prefix + "."));
+    it.each([
+        ["は>ふ>ふぁ>ふ", "ふ", []],
+        ["は>上>ぶ>ぶぁ>ぶ", "ぶ", ["sh:u"]],
+        ["は>上>ぶ>半濁点HEX>ぷぁ>ぷ", "ぷ", ["sh:u", "dl", "dl.dl"]],
+    ] as [string, string, string[]][])("%s で ぁ の先のパネルが消え、%s が選ばれる", (_name, want, pre) => {
+        const r = drive("ha", [...pre, "dl", "dl.ul", "dl"]);
+        expect(r.char).toBe(want);
+        const keys = r.cells.map((c) => c.key);
+        expect(keys).toContain("dl.ul");
+        expect(below(keys, "dl.ul")).toEqual([]);
+    });
+    it("ふ>ふぁ>ふ>ふぁ で ふぃ などがまた出る", () => {
+        const keys = drive("ha", ["dl", "dl.ul", "dl", "dl.ul"]).cells.map((c) => c.key);
+        expect(below(keys, "dl.ul").sort()).toEqual(["dl.ul.dl", "dl.ul.u", "dl.ul.ul"]);
+    });
+    it.each([
+        ["dl.ul.u", "ふぃ"],
+        ["dl.ul.ul", "ふぇ"],
+        ["dl.ul.dl", "ふぉ"],
+    ])("ふ>ふぁ>ふ>ふぁ>%s is %s", (key, want) => {
+        expect(drive("ha", ["dl", "dl.ul", "dl", "dl.ul", key]).char).toBe(want);
+    });
+    it("ふ>ふぁ>ふ>(ふぃ の位置へ) is not ふぃ", () => {
+        expect(drive("ha", ["dl", "dl.ul", "dl", "dl.ul.u"]).char).not.toBe("ふぃ");
+    });
+    it("う>うぃ>う へ戻ると ヴィ が消え、うぃ に乗るとまた出る", () => {
+        const back = drive("a", ["dl", "dl.dl", "dl"]).cells.map((c) => c.key);
+        expect(below(back, "dl.dl")).toEqual([]);
+        expect(drive("a", ["dl", "dl.dl", "dl", "dl.dl", "dl.dl.d"]).char).toBe("ヴィ");
+    });
+});
+
 // A voiced char shows a handaku hex on its outer side; landing on it gives
 // handaku.
 describe("handaku hex", () => {

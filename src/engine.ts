@@ -255,7 +255,11 @@ export function compute(
         return { char: best.ch, cells, selCell: best, cancel: bd > cfg.cancel };
     }
 
-    // Regular cell: record visit and update root.
+    // Regular cell: record visit and update root. Landing on a cell also
+    // forgets visits below it, so returning to a parent (fa -> fu) hides
+    // the panels its child revealed (fi / fe / fo) until revisited.
+    const below = best.key + ".";
+    for (const k of state.visited) if (k.startsWith(below)) state.visited.delete(k);
     state.visited.add(best.key);
     if (best.kind === "base") state.rootDir = best.key as Dir;
     if (best.kind === "center") state.rootDir = null;
