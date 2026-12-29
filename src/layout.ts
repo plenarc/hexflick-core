@@ -1,5 +1,4 @@
 // Character table (ROWS) and its type definitions. No DOM, no side effects.
-// Ported from docs/hexflick-prototype.html.
 import type { Dir } from "./geometry";
 
 // Entry: a plain string, a {c, sub?} character with a second-layer flick

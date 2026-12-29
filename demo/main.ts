@@ -1,6 +1,5 @@
 // DOM wiring only (draw / start / move / end / abort / PointerEvents).
-// No input-resolution logic here -- that lives in ../src. Ported from
-// docs/hexflick-prototype.html.
+// No input-resolution logic here -- that lives in ../src.
 import { clampLift, DEFAULT_LIFT } from "../src/display";
 import { compute, createState, DEFAULT_CONFIG, type Config, type ComputeResult, type State } from "../src/engine";
 import { ROWS, type Row, type RowKey } from "../src/layout";
