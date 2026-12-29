@@ -1,6 +1,7 @@
 // DOM wiring only (draw / start / move / end / abort / PointerEvents).
 // No input-resolution logic here -- that lives in ../src. Ported from
 // docs/hexflick-prototype.html.
+import { clampLift, DEFAULT_LIFT } from "../src/display";
 import { compute, createState, DEFAULT_CONFIG, type Config, type ComputeResult, type State } from "../src/engine";
 import { ROWS, type Row, type RowKey } from "../src/layout";
 
@@ -42,6 +43,16 @@ crEl.oninput = () => {
     cfg = { ...cfg, cancel: +crEl.value };
     crVal.textContent = cfg.cancel + "px";
 };
+// Display-only: compute() keeps judging from the finger position.
+let lift = DEFAULT_LIFT;
+const liftEl = document.getElementById("lift") as HTMLInputElement;
+const liftVal = document.getElementById("lift-val")!;
+liftEl.value = String(lift);
+liftVal.textContent = lift + "px";
+liftEl.oninput = () => {
+    lift = +liftEl.value;
+    liftVal.textContent = lift + "px";
+};
 
 // ===== drawing =====
 const popup = document.getElementById("popup")!;
@@ -56,6 +67,7 @@ function addCell(ch: string, x: number, y: number, cls: string) {
 function draw(state: State, info: ComputeResult) {
     popup.querySelectorAll(".pcell").forEach((e) => e.remove());
     popup.style.display = "block";
+    const dy = clampLift(info.cells, lift);
     for (const c of info.cells) {
         let cls = "";
         if (c.kind === "shift") {
@@ -64,7 +76,7 @@ function draw(state: State, info: ComputeResult) {
             else if (!state.rootDir) cls = "hint"; // mid-drill: show as a plain cell, no background
         }
         if (info.selCell === c) cls = "sel";
-        addCell(c.lab != null ? c.lab : c.ch, c.x, c.y, cls);
+        addCell(c.lab != null ? c.lab : c.ch, c.x, c.y - dy, cls);
     }
 }
 
