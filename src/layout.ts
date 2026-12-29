@@ -19,7 +19,9 @@ export type Entry =
     // hint: true means `lab` is a placeholder (e.g. the daku mark) shown
     // until this cell is actually selected, at which point compute() swaps
     // in `c` as the label too — mirroring the shift hex's hover reveal.
-    | { c: string; lab?: string; hint?: boolean; sub?: SubMap }
+    // solo: true hides this cell's siblings while it is visited, so its own
+    // children can take their places (hi > bi hides hya / hyu / hyo).
+    | { c: string; lab?: string; hint?: boolean; solo?: boolean; sub?: SubMap }
     // outer: on a shift hex, the layer of the handaku hex that appears just
     // outside it while that hex's shift is on (ha: ba -> pa above it).
     | { shift: ShiftType; outer?: ShiftType };
@@ -84,6 +86,36 @@ export const HINT: Record<ShiftType, string> = {
 // consonant cell, without a detour through the shift hex. Hidden behind
 // HINT.daku until selected (see Entry.hint), matching the shift hex's look.
 const D = (c: string): Entry => ({ c, lab: HINT.daku, hint: true });
+
+// Hi and its voiced chars: bi sits at hi's ur (the up shift hex's position,
+// masked behind HINT.daku like D). Landing on bi hides hya / hyu / hyo and
+// shows bya at its ul and pi's handaku hex (masked behind HINT.handaku) at
+// its u. bya relays byu / byo; pi shows pya / pyu / pyo directly. bya and
+// pi hide each other.
+const HI: Entry = {
+    c: "ひ",
+    sub: {
+        dl: "ひゃ",
+        ul: "ひゅ",
+        u: "ひょ",
+        ur: {
+            c: "び",
+            lab: HINT.daku,
+            hint: true,
+            solo: true,
+            sub: {
+                ul: { c: "びゃ", solo: true, sub: { ul: "びゅ", u: "びょ" } },
+                u: {
+                    c: "ぴ",
+                    lab: HINT.handaku,
+                    hint: true,
+                    solo: true,
+                    sub: { ul: "ぴゃ", u: "ぴゅ", ur: "ぴょ" },
+                },
+            },
+        },
+    },
+};
 
 export const ROWS: Record<RowKey, Row> = {
     a: {
@@ -178,7 +210,7 @@ export const ROWS: Record<RowKey, Row> = {
     ha: {
         base: {
             c: "は",
-            ul: Y("ひ", "ひゃ", "ひゅ", "ひょ"),
+            ul: HI,
             dl: F("ふ", "ふぁ", "ふぃ", "ふぇ", "ふぉ"),
             ur: "へ",
             dr: "ほ",

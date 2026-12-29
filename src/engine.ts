@@ -86,7 +86,14 @@ function expandBloom(cells: WorkingCell[], root: WorkingCell, st: State): void {
         const parent = stack.pop()!;
         const sm = subOf(parent.entry);
         if (!sm || !st.visited.has(parent.key)) continue;
-        for (const sd of Object.keys(sm)) {
+        // A visited solo child (layout Entry.solo) shows without its
+        // siblings (hi > bi hides hya / hyu / hyo).
+        const sds = Object.keys(sm);
+        const solo = sds.find((sd) => {
+            const e = sm[sd];
+            return typeof e === "object" && "solo" in e && e.solo && st.visited.has(parent.key + "." + sd);
+        });
+        for (const sd of solo ? [solo] : sds) {
             const e = sm[sd]!;
             let p = { x: parent.x, y: parent.y };
             for (const dir of sd.split(".") as Dir[]) p = pos(p.x, p.y, dir);
