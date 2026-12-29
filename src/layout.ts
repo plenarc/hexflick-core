@@ -172,7 +172,9 @@ export const ROWS: Record<RowKey, Row> = {
         base: {
             c: "た",
             ul: Y("ち", "ちゃ", "ちゅ", "ちょ"),
-            dl: { c: "つ", sub: { dl: "つぁ", d: "っ" } },
+            // tsu > dl = du (daku hint until selected, like ku > gu);
+            // tsu > ul = tsa, a relay whose u is dua.
+            dl: { c: "つ", sub: { dl: D("づ"), ul: { c: "つぁ", sub: { u: "づぁ" } }, d: "っ" } },
             ur: { c: "て", sub: { u: "てぃ" } },
             dr: { c: "と", sub: { ur: "とぅ" } },
             u: SH("daku"),
@@ -181,7 +183,7 @@ export const ROWS: Record<RowKey, Row> = {
         daku: {
             c: "だ",
             ul: Y("ぢ", "ぢゃ", "ぢゅ", "ぢょ"),
-            dl: { c: "づ", sub: { dl: "ヅァ" } },
+            dl: "づ",
             ur: { c: "で", sub: { u: "でぃ" } },
             dr: { c: "ど", sub: { ur: "どぅ" } },
         },

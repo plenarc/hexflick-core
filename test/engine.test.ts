@@ -486,8 +486,29 @@ describe("gairaion / nesting", () => {
         const keys = drive("a", ["dl", "dl.dl"]).cells.map((c) => c.key);
         expect(keys.filter((k) => k.startsWith("dl.dl."))).toEqual([]);
     });
-    it("た>濁>づ>左下", () => {
-        expect(drive("ta", ["sh:u", "dl", "dl.dl"]).char).toBe("ヅァ");
+    it("た>つ>左下 = づ(乗るまで濁点ヒント)", () => {
+        expect(drive("ta", ["dl"]).cells.find((c) => c.key === "dl.dl")?.lab).toBe("゛");
+        expect(drive("ta", ["dl", "dl.dl"]).char).toBe("づ");
+    });
+    it("た>つ>左上 = つぁ", () => {
+        expect(drive("ta", ["dl", "dl.ul"]).char).toBe("つぁ");
+    });
+    it("た>つ>つぁ>上 = づぁ", () => {
+        expect(drive("ta", ["dl", "dl.ul", "dl.ul.u"]).char).toBe("づぁ");
+    });
+    it("た>つ: づぁ は つぁ に乗るまで出ない", () => {
+        expect(drive("ta", ["dl"]).cells.some((c) => c.key === "dl.ul.u")).toBe(false);
+    });
+    it("た>つ>つぁ: づ・っ は消えない", () => {
+        const keys = drive("ta", ["dl", "dl.ul"]).cells.map((c) => c.key);
+        expect(keys).toEqual(expect.arrayContaining(["dl.dl", "dl.d", "dl.ul.u"]));
+    });
+    it("た>つ>下 = っ(今までどおり)", () => {
+        expect(drive("ta", ["dl", "dl.d"]).char).toBe("っ");
+    });
+    it("た>濁>づ には子が出ない(ヅァ は無くした)", () => {
+        const keys = drive("ta", ["sh:u", "dl"]).cells.map((c) => c.key);
+        expect(keys.filter((k) => k.startsWith("dl."))).toEqual([]);
     });
     it("は>濁>ぶ>ぶぁ", () => {
         expect(drive("ha", ["sh:u", "dl", "dl.ul"]).char).toBe("ぶぁ");
