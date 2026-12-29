@@ -33,6 +33,10 @@ export interface State {
     // Last base cell visited (any char, not only ones with a sub map); the
     // shift hexes re-shift this char (ke -> ge). null = the center.
     rootDir: Dir | null;
+    // Where the one handaku hex shows: true = outside the shift hex that
+    // shifted (last landed on a shift hex), false = outside the root char
+    // (last landed on a base or sub cell).
+    handakuOnHex: boolean;
     visited: Set<string>;
     lastSel: string | null;
 }
@@ -45,6 +49,7 @@ export function createState(row: Row, cx: number, cy: number): State {
         shift: null,
         shiftDir: null,
         rootDir: null,
+        handakuOnHex: false,
         visited: new Set(),
         lastSel: null,
     };
@@ -75,21 +80,22 @@ interface WorkingCell extends Cell {
 // several hops out from `parent` while still revealing it at the same
 // time as parent's other, single-hop children (e.g. uo needs to sit past
 // ue's position without requiring ue itself to be visited first).
-function expandBloom(cells: WorkingCell[], root: WorkingCell, visited: Set<string>): void {
+function expandBloom(cells: WorkingCell[], root: WorkingCell, st: State): void {
     const stack: WorkingCell[] = [root];
     while (stack.length) {
         const parent = stack.pop()!;
         const sm = subOf(parent.entry);
-        if (!sm || !visited.has(parent.key)) continue;
+        if (!sm || !st.visited.has(parent.key)) continue;
         for (const sd of Object.keys(sm)) {
             const e = sm[sd]!;
             let p = { x: parent.x, y: parent.y };
             for (const dir of sd.split(".") as Dir[]) p = pos(p.x, p.y, dir);
             const key = parent.key + "." + sd;
             // A handaku hex (layout HS): a shift cell with no dir, so
-            // landing on it leaves shiftDir alone.
+            // landing on it leaves shiftDir alone. Hidden while the shift
+            // hex's own handaku hex is the one shown.
             if (isShift(e)) {
-                cells.push(shiftCell(key, p, e.shift));
+                if (!st.handakuOnHex) cells.push(shiftCell(key, p, e.shift));
                 continue;
             }
             const c: WorkingCell = {
@@ -131,7 +137,9 @@ function curRoot(st: State): string {
 //    char after the shift" (e.g. shi -> ji, ke -> ge)
 //  - while a hex with an `outer` layer is the one that shifted, a handaku
 //    hex appears just outside it; voiced chars may carry their own handaku
-//    hex in their sub map. Landing on one switches to its layer (ba -> pa)
+//    hex in their sub map. Landing on one switches to its layer (ba -> pa).
+//    Only one shows at a time: that of whichever was landed on last, the
+//    shift hex or the char (handakuOnHex)
 //  - moving CANCEL px+ away from the selected cell (= not over any cell)
 //    means releasing commits nothing
 function buildCells(st: State): WorkingCell[] {
@@ -172,7 +180,7 @@ function buildCells(st: State): WorkingCell[] {
         if (isShift(e)) {
             const p = pos(st.cx, st.cy, dir);
             cells.push(shiftCell("sh:" + dir, p, e.shift, dir));
-            if (e.outer && st.shift && st.shiftDir === dir) {
+            if (e.outer && st.shift && st.shiftDir === dir && st.handakuOnHex) {
                 cells.push(shiftCell("sh:" + dir + "." + dir, pos(p.x, p.y, dir), e.outer));
             }
         }
@@ -182,7 +190,7 @@ function buildCells(st: State): WorkingCell[] {
     // are expanded.
     if (st.rootDir) {
         const root = cells.find((c) => c.key === st.rootDir);
-        if (root && subOf(root.entry)) expandBloom(cells, root, st.visited);
+        if (root && subOf(root.entry)) expandBloom(cells, root, st);
     }
 
     // Same-coordinate collisions favor the bloom (e.g. fuo lands on the
@@ -244,8 +252,10 @@ export function compute(
             state.shift = state.shift === best.shiftType ? null : (best.shiftType ?? null);
             // A handaku hex has no dir: it keeps the hex that shifted (and
             // so that hex's handaku hex) unless the shift is turned off.
-            if (best.dir) state.shiftDir = state.shift ? best.dir : null;
-            else if (!state.shift) state.shiftDir = null;
+            if (best.dir) {
+                state.shiftDir = state.shift ? best.dir : null;
+                state.handakuOnHex = true;
+            } else if (!state.shift) state.shiftDir = null;
             cells = buildCells(state);
             best = cells.find((c) => c.key === best!.key) || best;
         }
@@ -265,6 +275,7 @@ export function compute(
     const below = best.key + ".";
     for (const k of state.visited) if (k.startsWith(below)) state.visited.delete(k);
     state.visited.add(best.key);
+    if (best.kind === "base" || best.kind === "sub") state.handakuOnHex = false;
     if (best.kind === "base") state.rootDir = best.key as Dir;
     if (best.kind === "center") state.rootDir = null;
     // Re-expand: visiting may reveal a new bloom.

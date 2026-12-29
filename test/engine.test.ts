@@ -333,6 +333,47 @@ describe("handaku hex", () => {
     });
 });
 
+// Only one handaku hex shows: outside the shift hex if it was landed on
+// last, otherwise outside the char landed on last. Ones passed earlier
+// in the stroke are hidden.
+describe("only the current char's handaku hex shows", () => {
+    const handakuKeys = (keys: string[]) =>
+        drive("ha", keys)
+            .cells.filter((c) => c.shiftType === "handaku")
+            .map((c) => c.key);
+    it.each([
+        ["は>上:ば>右下:べ shows only べ's", ["sh:u", "ur"], ["ur.ur"]],
+        ["は>右上:へ>上HEX:べ shows only the up hex's", ["ur", "sh:u"], ["sh:u.u"]],
+        ["は>右上:へ>上HEX:べ>上:ぺ keeps only the up hex's", ["ur", "sh:u", "sh:u.u"], ["sh:u.u"]],
+        ["は>上:ば>ぼ shows only ぼ's", ["sh:u", "dr"], ["dr.dr"]],
+        ["は>上:ば>ぶ shows only ぶ's", ["sh:u", "dl"], ["dl.dl"]],
+        ["は>上:ば>ぶ>ぶぁ keeps ぶ's", ["sh:u", "dl", "dl.ul"], ["dl.dl"]],
+        ["は>ほ>下HEX:ぼ shows only the down hex's", ["dr", "sh:d"], ["sh:d.d"]],
+        ["は>ふ>下HEX:ぶ shows only the down hex's", ["dl", "sh:d"], ["sh:d.d"]],
+        ["は>上:ば>び shows none (び has none)", ["sh:u", "ul"], []],
+        ["は>ひ>上HEX:び shows only the up hex's", ["ul", "sh:u"], ["sh:u.u"]],
+        ["は>上>べ>半濁点HEX keeps only べ's", ["sh:u", "ur", "ur.ur"], ["ur.ur"]],
+        ["は>上>べ>半濁点HEX>ぺ keeps only ぺ's", ["sh:u", "ur", "ur.ur", "ur"], ["ur.ur"]],
+        ["は>上>ぶ>半濁点HEX>ぷ keeps only ぷ's", ["sh:u", "dl", "dl.dl", "dl"], ["dl.dl"]],
+        ["は>へ>上HEX>半濁点HEX>へ moves to べ's", ["ur", "sh:u", "sh:u.u", "ur"], ["ur.ur"]],
+        ["は>上>べ>中心 shows none", ["sh:u", "ur", "c"], []],
+    ])("%s", (_name, keys, expected) => {
+        expect(handakuKeys(keys)).toEqual(expected);
+    });
+    it.each([
+        ["は>上:ば>右下:べ>右上:半濁点HEX", "ぺ", ["sh:u", "ur", "ur.ur"]],
+        ["は>右上:へ>上HEX:べ>上:半濁点HEX", "ぺ", ["ur", "sh:u", "sh:u.u"]],
+        ["は>ほ>下HEX:ぼ>下:半濁点HEX", "ぽ", ["dr", "sh:d", "sh:d.d"]],
+        ["は>ひ>上HEX:び>上:半濁点HEX", "ぴ", ["ul", "sh:u", "sh:u.u"]],
+        ["は>へ>上HEX>半濁点HEX>上HEX (toggles back)", "べ", ["ur", "sh:u", "sh:u.u", "sh:u"]],
+        ["は>ほ>下HEX>半濁点HEX>ほ (crosses the down hex, which toggles back)", "ぼ", ["dr", "sh:d", "sh:d.d", "dr"]],
+    ])("%s is %s", (_name, ch, keys) => {
+        const r = drive("ha", keys);
+        expect(r.char).toBe(ch);
+        expect(r.cancel).toBe(false);
+    });
+});
+
 // The shift hexes re-shift the last base char visited, whether or not it
 // has a sub map (ki has youon, ke has none).
 describe("child char > shift hex re-shifts that child", () => {
