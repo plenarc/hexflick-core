@@ -223,6 +223,65 @@ describe("returning to the parent hides the child's panels", () => {
     });
 });
 
+// Returning to the center hides the youon. A real finger moves fast, so
+// the last leg is also tried as a single jump straight into the center's
+// dead zone (no in-between pointer events).
+describe("returning to the center hides the youon", () => {
+    const YOUON_ROWS: [RowKey, string][] = [
+        ["ka", "か"],
+        ["sa", "さ"],
+        ["ta", "た"],
+        ["na", "な"],
+        ["ha", "は"],
+        ["ma", "ま"],
+        ["ra", "ら"],
+    ];
+    const subs = (r: { cells: { kind: string }[] }) => r.cells.filter((c) => c.kind === "sub");
+    it.each(YOUON_ROWS)("%s行: 左上>中心 で拗音が消える", (row, want) => {
+        const r = drive(row, ["ul", "c"]);
+        expect(r.char).toBe(want);
+        expect(subs(r)).toEqual([]);
+    });
+    it.each(YOUON_ROWS)("%s行: 左上>中心へ一気に戻っても拗音が消える", (row, want) => {
+        const state = createState(ROWS[row], 0, 0);
+        compute(state, 0, 0);
+        const p = keyPos("ul");
+        for (const q of interpolate({ x: 0, y: 0 }, p, 8)) compute(state, q.x, q.y);
+        expect(subs(compute(state, p.x, p.y)).length).toBe(3);
+        const r = compute(state, 0, 0);
+        expect(r.char).toBe(want);
+        expect(subs(r)).toEqual([]);
+    });
+    it.each(YOUON_ROWS)("%s行: 左上>拗音(左下)>中心 でも拗音が消える", (row, want) => {
+        const r = drive(row, ["ul", "ul.dl", "c"]);
+        expect(r.char).toBe(want);
+        expect(subs(r)).toEqual([]);
+    });
+    it.each(YOUON_ROWS)("%s行: 左上>中心>左上 で拗音がまた出る", (row) => {
+        expect(subs(drive(row, ["ul", "c", "ul"])).length).toBe(3);
+    });
+    it("か>き>く(左下へ隣接移動) で きゃ などが消える", () => {
+        const r = drive("ka", ["ul", "dl"]);
+        expect(r.char).toBe("く");
+        expect(r.cells.some((c) => c.key.startsWith("ul."))).toBe(false);
+    });
+    it("か>き>きゃ>き では きゃ などが出たまま(き の子なので)", () => {
+        expect(subs(drive("ka", ["ul", "ul.dl", "ul"])).length).toBe(3);
+    });
+    it("さ>し>右上HEX>左上 は今までどおり じょ (シフトHEXでは消さない)", () => {
+        expect(drive("sa", ["ul", "sh:u", "ul.u"]).char).toBe("じょ");
+    });
+    it("ふ>ふぁ>ひ>ふ では ふぁ を踏み直すまで ふぃ などが出ない", () => {
+        const keys = drive("ha", ["dl", "dl.ul", "ul", "dl"]).cells.map((c) => c.key);
+        expect(keys).toContain("dl.ul");
+        expect(keys.filter((k) => k.startsWith("dl.ul."))).toEqual([]);
+    });
+    it("ふ>ふぁ>中心>ふ では ふぁ を踏み直すまで ふぃ などが出ない", () => {
+        const keys = drive("ha", ["dl", "dl.ul", "c", "dl"]).cells.map((c) => c.key);
+        expect(keys.filter((k) => k.startsWith("dl.ul."))).toEqual([]);
+    });
+});
+
 // A voiced char shows a handaku hex on its outer side; landing on it gives
 // handaku.
 describe("handaku hex", () => {
