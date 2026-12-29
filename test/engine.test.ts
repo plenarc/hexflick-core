@@ -121,7 +121,7 @@ describe("daku / handaku / small and reverting", () => {
     it("さ>す>ず(=下HEX位置と同座標。誤ってざ[濁点トグル]にならない)", () => {
         expect(drive("sa", ["dl", "dl.dr"]).char).toBe("ず");
     });
-    it("う訪問後もdシフト(小)がうぉに奪われず機能する", () => {
+    it("う訪問後もdシフト(小)が機能する", () => {
         expect(drive("a", ["dl", "sh:d", "c"]).char).toBe("ぁ");
     });
     it("か>く: dr未選択の間は濁点ヒント(゛)のまま、ぐを先出ししない", () => {
@@ -215,11 +215,6 @@ describe("returning to the parent hides the child's panels", () => {
     });
     it("ふ>ふぁ>ふ>(ふぃ の位置へ) is not ふぃ", () => {
         expect(drive("ha", ["dl", "dl.ul", "dl", "dl.ul.u"]).char).not.toBe("ふぃ");
-    });
-    it("う>うぃ>う へ戻ると ヴィ が消え、うぃ に乗るとまた出る", () => {
-        const back = drive("a", ["dl", "dl.dl", "dl"]).cells.map((c) => c.key);
-        expect(below(back, "dl.dl")).toEqual([]);
-        expect(drive("a", ["dl", "dl.dl", "dl", "dl.dl", "dl.dl.d"]).char).toBe("ヴィ");
     });
 });
 
@@ -480,24 +475,16 @@ describe("child char > shift hex re-shifts that child", () => {
 });
 
 describe("gairaion / nesting", () => {
-    it("う訪問時点でうぇと同時にうぉも現れる(うぇを経由する必要はない)", () => {
-        const r = drive("a", ["dl"]);
-        expect(r.cells.some((c) => c.key === "dl.d.dr" && c.ch === "うぉ")).toBe(true);
+    it("う>左下", () => {
+        expect(drive("a", ["dl", "dl.dl"]).char).toBe("ヴ");
     });
-    it("う>うぉ", () => {
-        expect(drive("a", ["dl", "dl.d", "dl.d.dr"]).char).toBe("うぉ");
+    it("う に乗ると周りには ヴ だけが出る", () => {
+        const keys = drive("a", ["dl"]).cells.map((c) => c.key);
+        expect(keys.filter((k) => k.startsWith("dl."))).toEqual(["dl.dl"]);
     });
-    it("う>うぉ>下", () => {
-        expect(drive("a", ["dl", "dl.d", "dl.d.dr", "dl.d.dr.d"]).char).toBe("ヴォ");
-    });
-    it("う>うぃ>下", () => {
-        expect(drive("a", ["dl", "dl.dl", "dl.dl.d"]).char).toBe("ヴィ");
-    });
-    it("う>うぇ>下", () => {
-        expect(drive("a", ["dl", "dl.d", "dl.d.d"]).char).toBe("ヴェ");
-    });
-    it("う>左上", () => {
-        expect(drive("a", ["dl", "dl.ul"]).char).toBe("ヴァ");
+    it("ヴ の周りには何も出ない", () => {
+        const keys = drive("a", ["dl", "dl.dl"]).cells.map((c) => c.key);
+        expect(keys.filter((k) => k.startsWith("dl.dl."))).toEqual([]);
     });
     it("た>濁>づ>左下", () => {
         expect(drive("ta", ["sh:u", "dl", "dl.dl"]).char).toBe("ヅァ");

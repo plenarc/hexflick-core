@@ -9,9 +9,8 @@ export type ShiftType = "daku" | "handaku" | "small";
 
 // A sub map's keys are normally a single Dir, but may chain directions
 // (e.g. "d.dr") to place a cell multiple hops from the parent while still
-// revealing it alongside the parent's other, single-hop children — see
-// uo below, which must sit past ue's position without requiring ue
-// itself to be visited first.
+// revealing it alongside the parent's other, single-hop children (uo
+// used this to sit past ue's position; unused while uo is removed).
 export type SubMap = Partial<Record<string, Entry>>;
 
 export type Entry =
@@ -122,21 +121,10 @@ export const ROWS: Record<RowKey, Row> = {
         base: {
             c: "あ",
             ul: "い",
-            dl: {
-                c: "う",
-                sub: {
-                    ul: "ヴァ",
-                    dl: { c: "うぃ", sub: { d: "ヴィ" } },
-                    d: { c: "うぇ", sub: { d: "ヴェ" } },
-                    // uo sits at ue's dr (2 hops from u), but reveals as
-                    // soon as u itself is visited — same moment as ue and
-                    // its other direct children — instead of requiring a
-                    // separate visit to ue first. A direct u.dr placement
-                    // isn't usable here: that coordinate collides with the
-                    // small-shift hex at the base row's "d" position.
-                    "d.dr": { c: "うぉ", sub: { d: "ヴォ" } },
-                },
-            },
+            // u > dl = vu only. ui / ue / uo and va / vi / ve / vo are
+            // removed for now: a sits at the left edge, so anything further
+            // left of u runs off a phone screen (spec §5).
+            dl: { c: "う", sub: { dl: "ヴ" } },
             ur: "え",
             dr: "お",
             u: SH("small"),

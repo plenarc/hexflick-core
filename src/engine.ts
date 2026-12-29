@@ -78,8 +78,8 @@ interface WorkingCell extends Cell {
 // that hasn't been visited yet (root itself must already be visited). A
 // sub key may chain multiple directions (e.g. "d.dr") to place a cell
 // several hops out from `parent` while still revealing it at the same
-// time as parent's other, single-hop children (e.g. uo needs to sit past
-// ue's position without requiring ue itself to be visited first).
+// time as parent's other, single-hop children (uo used this to sit past
+// ue's position; unused while uo is removed from the layout).
 function expandBloom(cells: WorkingCell[], root: WorkingCell, st: State): void {
     const stack: WorkingCell[] = [root];
     while (stack.length) {
