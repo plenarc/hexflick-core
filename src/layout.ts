@@ -104,8 +104,9 @@ const P = (c: string, sub?: SubMap): Entry => ({ c, lab: HINT.handaku, hint: tru
 const PI: Entry = P("ぴ", { u: YA("ぴゃ", "ぴゅ", "ぴょ") });
 
 // The youon reached through the up shift hex from the char (shi > up hex
-// = ji): ya sits above the hex, relaying yu / yo as usual.
-const HY = (ya: string, yu: string, yo: string): SubMap => ({ u: YA(ya, yu, yo) });
+// = ji): ya / yu / yo sit directly above / ul / ur of the hex, with no
+// relay (the same shape as pi under hi > up hex).
+const HY = (ya: string, yu: string, yo: string): SubMap => ({ u: ya, ul: yu, ur: yo });
 
 export const ROWS: Record<RowKey, Row> = {
     a: {
@@ -199,12 +200,13 @@ export const ROWS: Record<RowKey, Row> = {
             dl: F("ふ", "ふぁ", "ふぃ", "ふぇ", "ふぉ", {
                 dl: D("ぶ", { ...FA("ぶぁ", "ぶぃ", "ぶぇ", "ぶぉ"), dl: P("ぷ", FA("ぷぁ", "ぷぃ", "ぷぇ", "ぷぉ")) }),
             }),
-            // Route 2's handaku sits one more cell straight out (he > be > pe).
-            // It is a plain cell masked as ゜ (P), not a handaku hex (HS):
-            // switching to the handaku layer would rebuild he's position as
-            // route 1's pe and lose this tree.
-            ur: { c: "へ", sub: { ur: D("べ", { ur: P("ぺ") }) } },
-            dr: { c: "ほ", sub: { dr: D("ぼ", { dr: P("ぽ") }) } },
+            // Route 2's handaku sits one more cell out (he > be > pe). be's ur
+            // and bo's dr run off the screen, so pe sits above be and po
+            // below bo. It is a plain cell masked as ゜ (P), not a handaku
+            // hex (HS): switching to the handaku layer would rebuild he's
+            // position as route 1's pe and lose this tree.
+            ur: { c: "へ", sub: { ur: D("べ", { u: P("ぺ") }) } },
+            dr: { c: "ほ", sub: { dr: D("ぼ", { d: P("ぽ") }) } },
             // Both hexes shift to daku; a handaku hex then appears just
             // outside the hex that was used.
             u: SH("daku", "handaku"),

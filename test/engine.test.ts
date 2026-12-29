@@ -60,8 +60,8 @@ describe("shift hex toggle (sa row)", () => {
     it("さ>し>右上(じ)>右上もう一度 toggles back to し", () => {
         expect(drive("sa", ["ul", "sh:u", "ul", "sh:u"]).char).toBe("し");
     });
-    it("さ>し>右上>上>右上 reaches じょ", () => {
-        expect(drive("sa", ["ul", "sh:u", "sh:u.u", "sh:u.u.ur"]).char).toBe("じょ");
+    it("さ>し>右上>右上 reaches じょ directly (no ゃ relay)", () => {
+        expect(drive("sa", ["ul", "sh:u", "sh:u.ur"]).char).toBe("じょ");
     });
 });
 
@@ -190,13 +190,14 @@ describe("route 2: char > straight out = daku char", () => {
         expect(r.char).toBe(want);
         expect(r.cancel).toBe(false);
     });
+    // pe / po sit above be / below bo: be's ur and bo's dr run off the screen.
     it.each([
-        ["ur", "ぺ"],
-        ["dr", "ぽ"],
-        ["dl", "ぷ"],
-    ] as [Dir, string][])("は>%s>(まっすぐ外)>(さらに外) is %s, shown as ゜ until landed on", (dir, want) => {
+        ["ur", "u", "ぺ"],
+        ["dr", "d", "ぽ"],
+        ["dl", "dl", "ぷ"],
+    ] as [Dir, Dir, string][])("は>%s>(まっすぐ外)>%s is %s, shown as ゜ until landed on", (dir, next, want) => {
         const out = dir + "." + dir;
-        const far = out + "." + dir;
+        const far = out + "." + next;
         expect(drive("ha", [dir]).cells.some((c) => c.key === far)).toBe(false);
         expect(drive("ha", [dir, out]).cells.find((c) => c.key === far)?.lab).toBe("゜");
         const r = drive("ha", [dir, out, far]);
@@ -208,7 +209,11 @@ describe("route 2: char > straight out = daku char", () => {
         expect(drive("ha", ["dl", "dl.dl", "dl.dl.dl", "dl.dl.dl.ul", "dl.dl.dl.ul.dl"]).char).toBe("ぷぉ");
     });
     it("route 2 ぺ>べ gives べ again (ぺ is a plain cell, not the handaku hex)", () => {
-        expect(drive("ha", ["ur", "ur.ur", "ur.ur.ur", "ur.ur"]).char).toBe("べ");
+        expect(drive("ha", ["ur", "ur.ur", "ur.ur.u", "ur.ur"]).char).toBe("べ");
+    });
+    it("route 2 べ / ぼ show nothing at their ur / dr", () => {
+        expect(drive("ha", ["ur", "ur.ur"]).cells.some((c) => c.key === "ur.ur.ur")).toBe(false);
+        expect(drive("ha", ["dr", "dr.dr"]).cells.some((c) => c.key === "dr.dr.dr")).toBe(false);
     });
     it("ち>ぢ hides ちゃ, ち>ちゃ hides ぢ", () => {
         expect(chs("ta", ["ul"])).toEqual(["ちゃ", "ぢ"].sort());
@@ -346,9 +351,9 @@ describe("returning to the center hides the youon", () => {
         const keys = drive("ka", ["ul", "ul.u", "ul"]).cells.filter((c) => c.kind === "sub").map((c) => c.key);
         expect(keys.sort()).toEqual(["ul.u", "ul.ul"]);
     });
-    it("さ>し>しゃ>右上HEX では しゃ の先が消え、じ の上に じゃ が出る", () => {
+    it("さ>し>しゃ>右上HEX では しゃ の先が消え、上HEX のまわりに じゅ・じゃ・じょ が出る", () => {
         const keys = drive("sa", ["ul", "ul.u", "sh:u"]).cells.filter((c) => c.kind === "sub").map((c) => c.key);
-        expect(keys).toEqual(["sh:u.u"]);
+        expect(keys.sort()).toEqual(["sh:u.u", "sh:u.ul", "sh:u.ur"]);
     });
     it("ふ>ふぁ>ひ>ふ では ふぁ を踏み直すまで ふぃ などが出ない", () => {
         const keys = drive("ha", ["dl", "dl.ul", "ul", "dl"]).cells.map((c) => c.key);
@@ -522,7 +527,8 @@ describe("hi > bi > bya / pi", () => {
 });
 
 // Char > up hex (shi > up hex = ji): the youon shows around the up hex
-// instead of around the char (ja above it), and the char's own panels
+// instead of around the char (ju / ja / jo at its ul / u / ur directly,
+// with no relay, like pi), and the char's own panels
 // (sha) go away. hi > up hex = bi shows pi above the hex (in place of pa's
 // handaku hex) and bya at its ur. From the center (route 1) nothing
 // changes.
@@ -536,12 +542,15 @@ describe("char > up hex: youon around the hex", () => {
         ["sa", "じ", "じゃ", "じゅ", "じょ"],
         ["ka", "ぎ", "ぎゃ", "ぎゅ", "ぎょ"],
         ["ta", "ぢ", "ぢゃ", "ぢゅ", "ぢょ"],
-    ] as [RowKey, string, string, string, string][])("%s: 左上>上HEX = %s、上に %s (%s / %s)", (row, c, ya, yu, yo) => {
+    ] as [RowKey, string, string, string, string][])("%s: 左上>上HEX = %s、上に %s、左上に %s、右上に %s", (row, c, ya, yu, yo) => {
         expect(drive(row, ["ul", "sh:u"]).char).toBe(c);
-        expect(subs(row, ["ul", "sh:u"])).toEqual(["sh:u.u:" + ya]);
+        expect(subs(row, ["ul", "sh:u"])).toEqual(["sh:u.u:" + ya, "sh:u.ul:" + yu, "sh:u.ur:" + yo].sort());
         expect(drive(row, ["ul", "sh:u", "sh:u.u"]).char).toBe(ya);
-        expect(drive(row, ["ul", "sh:u", "sh:u.u", "sh:u.u.ul"]).char).toBe(yu);
-        expect(drive(row, ["ul", "sh:u", "sh:u.u", "sh:u.u.ur"]).char).toBe(yo);
+        expect(drive(row, ["ul", "sh:u", "sh:u.ul"]).char).toBe(yu);
+        expect(drive(row, ["ul", "sh:u", "sh:u.ur"]).char).toBe(yo);
+        // ya is a plain cell now: landing on it keeps its siblings and shows nothing past it.
+        expect(subs(row, ["ul", "sh:u", "sh:u.u"])).toEqual(subs(row, ["ul", "sh:u"]));
+        for (const k of ["sh:u.ul", "sh:u.u", "sh:u.ur"]) expect(drive(row, ["ul", "sh:u", k]).cancel).toBe(false);
     });
     it("ひ トグル② は>ひ>上HEX = び: 上に ぴ (゜)、右上に びゃ。ひゃ と ぱ の半濁点HEX は出ない", () => {
         const r = drive("ha", ["ul", "sh:u"]);
