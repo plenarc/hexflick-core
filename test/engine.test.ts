@@ -60,8 +60,8 @@ describe("shift hex toggle (sa row)", () => {
     it("さ>し>右上(じ)>右上もう一度 toggles back to し", () => {
         expect(drive("sa", ["ul", "sh:u", "ul", "sh:u"]).char).toBe("し");
     });
-    it("さ>し>右上>左上 reaches じょ", () => {
-        expect(drive("sa", ["ul", "sh:u", "ul.u"]).char).toBe("じょ");
+    it("さ>し>右上>上>右上 reaches じょ", () => {
+        expect(drive("sa", ["ul", "sh:u", "sh:u.u", "sh:u.u.ur"]).char).toBe("じょ");
     });
 });
 
@@ -73,26 +73,26 @@ describe("visit gating (sa row)", () => {
         const r = drive("sa", ["sh:u", "ul.u"]);
         expect(r.cancel).toBe(true);
     });
-    it("さ>し>しゃ(左下)", () => {
-        expect(drive("sa", ["ul", "ul.dl"]).char).toBe("しゃ");
+    it("さ>し>しゃ(上)", () => {
+        expect(drive("sa", ["ul", "ul.u"]).char).toBe("しゃ");
     });
-    it("さ>し>しゅ(左上)", () => {
-        expect(drive("sa", ["ul", "ul.ul"]).char).toBe("しゅ");
+    it("さ>し>しゃ>しゅ(左上)", () => {
+        expect(drive("sa", ["ul", "ul.u", "ul.u.ul"]).char).toBe("しゅ");
     });
-    it("さ>し>しょ(上)", () => {
-        expect(drive("sa", ["ul", "ul.u"]).char).toBe("しょ");
+    it("さ>し>しゃ>しょ(右上)", () => {
+        expect(drive("sa", ["ul", "ul.u", "ul.u.ur"]).char).toBe("しょ");
     });
     it("さ>上>じ>じゃ", () => {
-        expect(drive("sa", ["sh:u", "ul", "ul.dl"]).char).toBe("じゃ");
+        expect(drive("sa", ["sh:u", "ul", "ul.u"]).char).toBe("じゃ");
     });
 });
 
 describe("mid-gesture re-shift (sa row)", () => {
     it("し>しゃ>し(通過)>右上HEX", () => {
-        expect(drive("sa", ["ul", "ul.dl", "ul", "sh:u"]).char).toBe("じ");
+        expect(drive("sa", ["ul", "ul.u", "ul", "sh:u"]).char).toBe("じ");
     });
-    it("し>しゃ>し>右上HEX>左下", () => {
-        expect(drive("sa", ["ul", "ul.dl", "ul", "sh:u", "ul.dl"]).char).toBe("じゃ");
+    it("し>しゃ>し>右上HEX>上", () => {
+        expect(drive("sa", ["ul", "ul.u", "ul", "sh:u", "sh:u.u"]).char).toBe("じゃ");
     });
 });
 
@@ -115,43 +115,119 @@ describe("daku / handaku / small and reverting", () => {
     it("は>ふ>ふぁ>ふぇ>中心(戻り)", () => {
         expect(drive("ha", ["dl", "dl.ul", "dl.ul.ul", "c"]).char).toBe("は");
     });
-    it("か>く>ぐ(=下HEX位置と同座標。誤ってが[濁点トグル]にならない)", () => {
-        expect(drive("ka", ["dl", "dl.dr"]).char).toBe("ぐ");
-    });
-    it("さ>す>ず(=下HEX位置と同座標。誤ってざ[濁点トグル]にならない)", () => {
-        expect(drive("sa", ["dl", "dl.dr"]).char).toBe("ず");
-    });
-    it("う訪問後もdシフト(小)がうぉに奪われず機能する", () => {
+    it("う訪問後もdシフト(小)が機能する", () => {
         expect(drive("a", ["dl", "sh:d", "c"]).char).toBe("ぁ");
     });
-    it("か>く: dr未選択の間は濁点ヒント(゛)のまま、ぐを先出ししない", () => {
-        const r = drive("ka", ["dl"]);
-        const sub = r.cells.find((c) => c.key === "dl.dr");
-        expect(sub?.lab).toBe("゛");
-        expect(sub?.ch).toBe("ぐ");
+});
+
+// Route 2 to a daku char: the char, then the cell straight out from the
+// center past it (ku > dl = gu). It shows HINT.daku until landed on, and
+// hides the char's other children once visited.
+describe("route 2: char > straight out = daku char", () => {
+    const chs = (row: RowKey, keys: string[]) =>
+        drive(row, keys)
+            .cells.filter((c) => c.kind === "sub")
+            .map((c) => c.ch)
+            .sort();
+    it.each([
+        ["ka", "dl", "ぐ"],
+        ["ka", "ur", "げ"],
+        ["ka", "dr", "ご"],
+        ["ka", "ul", "ぎ"],
+        ["sa", "dl", "ず"],
+        ["sa", "ur", "ぜ"],
+        ["sa", "dr", "ぞ"],
+        ["sa", "ul", "じ"],
+        ["ta", "dl", "づ"],
+        ["ta", "ur", "で"],
+        ["ta", "dr", "ど"],
+        ["ta", "ul", "ぢ"],
+        ["ha", "dl", "ぶ"],
+        ["ha", "ur", "べ"],
+        ["ha", "dr", "ぼ"],
+        ["ha", "ul", "び"],
+    ] as [RowKey, Dir, string][])("%s>%s>(まっすぐ外) is %s, shown as ゛ until landed on", (row, dir, want) => {
+        const out = dir + "." + dir;
+        const cell = drive(row, [dir]).cells.find((c) => c.key === out);
+        expect(cell?.lab).toBe("゛");
+        expect(cell?.ch).toBe(want);
+        const r = drive(row, [dir, out]);
+        expect(r.char).toBe(want);
+        expect(r.selCell.lab).toBe(want);
+        expect(r.cancel).toBe(false);
     });
-    it("か>く>ぐ: 選択した瞬間はシフトHEXと同じく表示もぐになる", () => {
-        expect(drive("ka", ["dl", "dl.dr"]).selCell.lab).toBe("ぐ");
+    it.each([
+        ["ka", "dl"],
+        ["ka", "ur"],
+        ["ka", "dr"],
+        ["ka", "ul"],
+        ["ha", "ur"],
+    ] as [RowKey, Dir][])("%s>%s>(まっすぐ外) in one straight line still passes the char", (row, dir) => {
+        const out = dir + "." + dir;
+        expect(drive(row, [out]).char).toBe(drive(row, [dir, out]).char);
     });
-    it("さ>す: dr未選択の間は濁点ヒント(゛)のまま、ずを先出ししない", () => {
-        const r = drive("sa", ["dl"]);
-        const sub = r.cells.find((c) => c.key === "dl.dr");
-        expect(sub?.lab).toBe("゛");
-        expect(sub?.ch).toBe("ず");
+    it("ぐ no longer sits on the down hex: か>く>下HEX is ぐ via the shift", () => {
+        expect(drive("ka", ["dl"]).cells.some((c) => c.key === "dl.dr")).toBe(false);
+        expect(drive("ka", ["dl", "sh:d"]).char).toBe("ぐ");
     });
-    it("さ>す>ず: 選択した瞬間はシフトHEXと同じく表示もずになる", () => {
-        expect(drive("sa", ["dl", "dl.dr"]).selCell.lab).toBe("ず");
+    it.each([
+        ["ka", ["ul", "ul.ul", "ul.ul.u"], "ぎゃ"],
+        ["ka", ["ul", "ul.ul", "ul.ul.u", "ul.ul.u.ul"], "ぎゅ"],
+        ["ka", ["ul", "ul.ul", "ul.ul.u", "ul.ul.u.ur"], "ぎょ"],
+        ["sa", ["ul", "ul.ul", "ul.ul.u", "ul.ul.u.ur"], "じょ"],
+        ["ta", ["ul", "ul.ul", "ul.ul.u"], "ぢゃ"],
+        // dya keeps dyu at its u (ta is in the leftmost column)
+        ["ta", ["ul", "ul.ul", "ul.ul.u", "ul.ul.u.u"], "ぢゅ"],
+        ["ta", ["ul", "ul.ul", "ul.ul.u", "ul.ul.u.ur"], "ぢょ"],
+        ["ta", ["ur", "ur.ur", "ur.ur.u"], "でぃ"],
+        ["ta", ["dr", "dr.dr", "dr.dr.ur"], "どぅ"],
+        ["ha", ["dl", "dl.dl", "dl.dl.ul"], "ぶぁ"],
+        ["ha", ["dl", "dl.dl", "dl.dl.ul", "dl.dl.ul.u"], "ぶぃ"],
+        ["ha", ["dl", "dl.dl", "dl.dl.ul", "dl.dl.ul.ul"], "ぶぇ"],
+        ["ha", ["dl", "dl.dl", "dl.dl.ul", "dl.dl.ul.dl"], "ぶぉ"],
+    ] as [RowKey, string[], string][])("route 2 keeps route 1's children: %s %j is %s", (row, keys, want) => {
+        const r = drive(row, keys);
+        expect(r.char).toBe(want);
+        expect(r.cancel).toBe(false);
+    });
+    it.each([
+        ["ur", "ぺ"],
+        ["dr", "ぽ"],
+        ["dl", "ぷ"],
+    ] as [Dir, string][])("は>%s>(まっすぐ外)>(さらに外) is %s, shown as ゜ until landed on", (dir, want) => {
+        const out = dir + "." + dir;
+        const far = out + "." + dir;
+        expect(drive("ha", [dir]).cells.some((c) => c.key === far)).toBe(false);
+        expect(drive("ha", [dir, out]).cells.find((c) => c.key === far)?.lab).toBe("゜");
+        const r = drive("ha", [dir, out, far]);
+        expect(r.char).toBe(want);
+        expect(r.selCell.lab).toBe(want);
+        expect(r.cancel).toBe(false);
+    });
+    it("route 2 ぷ keeps route 1's children: は>ふ>ぶ>ぷ>ぷぁ>ぷぉ", () => {
+        expect(drive("ha", ["dl", "dl.dl", "dl.dl.dl", "dl.dl.dl.ul", "dl.dl.dl.ul.dl"]).char).toBe("ぷぉ");
+    });
+    it("route 2 ぺ>べ gives べ again (ぺ is a plain cell, not the handaku hex)", () => {
+        expect(drive("ha", ["ur", "ur.ur", "ur.ur.ur", "ur.ur"]).char).toBe("べ");
+    });
+    it("ち>ぢ hides ちゃ, ち>ちゃ hides ぢ", () => {
+        expect(chs("ta", ["ul"])).toEqual(["ちゃ", "ぢ"].sort());
+        expect(chs("ta", ["ul", "ul.ul"])).toEqual(["ぢ", "ぢゃ"].sort());
+        expect(chs("ta", ["ul", "ul.u"])).toEqual(["ちゃ", "ちゅ", "ちょ"].sort());
+    });
+    it("と>ど hides とぅ, ど>と brings it back", () => {
+        expect(chs("ta", ["dr"])).toEqual(["とぅ", "ど"].sort());
+        expect(chs("ta", ["dr", "dr.dr"])).toEqual(["ど", "どぅ"].sort());
+        expect(chs("ta", ["dr", "dr.dr", "dr"])).toEqual(["とぅ", "ど"].sort());
     });
 });
 
 // Fu shows only fa at its ul; fi/fe/fo appear around fa (u / ul / dl)
 // once fa is visited.
 describe("fu > fa > fi / fe / fo", () => {
-    it("ふ: only ふぁ appears, nothing at ふ's dl, no fi/fe/fo yet", () => {
+    it("ふ: ふぁ and the route 2 ぶ (dl) appear, no fi/fe/fo yet", () => {
         const keys = drive("ha", ["dl"]).cells.map((c) => c.key);
-        expect(keys).toContain("dl.ul");
-        expect(keys).not.toContain("dl.dl");
-        expect(keys.filter((k) => k.startsWith("dl.ul."))).toEqual([]);
+        expect(keys.filter((k) => k.startsWith("dl.")).sort()).toEqual(["dl.dl", "dl.ul"]);
     });
     it("ふ>ふぁ", () => {
         expect(drive("ha", ["dl", "dl.ul"]).char).toBe("ふぁ");
@@ -216,11 +292,6 @@ describe("returning to the parent hides the child's panels", () => {
     it("ふ>ふぁ>ふ>(ふぃ の位置へ) is not ふぃ", () => {
         expect(drive("ha", ["dl", "dl.ul", "dl", "dl.ul.u"]).char).not.toBe("ふぃ");
     });
-    it("う>うぃ>う へ戻ると ヴィ が消え、うぃ に乗るとまた出る", () => {
-        const back = drive("a", ["dl", "dl.dl", "dl"]).cells.map((c) => c.key);
-        expect(below(back, "dl.dl")).toEqual([]);
-        expect(drive("a", ["dl", "dl.dl", "dl", "dl.dl", "dl.dl.d"]).char).toBe("ヴィ");
-    });
 });
 
 // Returning to the center hides the youon. A real finger moves fast, so
@@ -237,7 +308,7 @@ describe("returning to the center hides the youon", () => {
         ["ra", "ら"],
     ];
     const subs = (r: { cells: { kind: string }[] }) => r.cells.filter((c) => c.kind === "sub");
-    // ha also shows bi at hi's ur, so count only the youon.
+    // ki etc. also show their route 2 daku char, so count only the youon.
     const youon = (r: { cells: { kind: string; ch: string }[] }) =>
         r.cells.filter((c) => c.kind === "sub" && /[ゃゅょ]$/.test(c.ch));
     it.each(YOUON_ROWS)("%s行: 左上>中心 で拗音が消える", (row, want) => {
@@ -250,29 +321,34 @@ describe("returning to the center hides the youon", () => {
         compute(state, 0, 0);
         const p = keyPos("ul");
         for (const q of interpolate({ x: 0, y: 0 }, p, 8)) compute(state, q.x, q.y);
-        expect(youon(compute(state, p.x, p.y)).length).toBe(3);
+        expect(youon(compute(state, p.x, p.y)).length).toBe(1);
         const r = compute(state, 0, 0);
         expect(r.char).toBe(want);
         expect(subs(r)).toEqual([]);
     });
-    it.each(YOUON_ROWS)("%s行: 左上>拗音(左下)>中心 でも拗音が消える", (row, want) => {
-        const r = drive(row, ["ul", "ul.dl", "c"]);
+    // ya -> center in a straight line runs exactly as far from the char as
+    // from the up hex (a tie the float rounding decides), so go back via
+    // the char.
+    it.each(YOUON_ROWS)("%s行: 左上>ゃ(上)>左上>中心 でも拗音が消える", (row, want) => {
+        const r = drive(row, ["ul", "ul.u", "ul", "c"]);
         expect(r.char).toBe(want);
         expect(subs(r)).toEqual([]);
     });
-    it.each(YOUON_ROWS)("%s行: 左上>中心>左上 で拗音がまた出る", (row) => {
-        expect(youon(drive(row, ["ul", "c", "ul"])).length).toBe(3);
+    it.each(YOUON_ROWS)("%s行: 左上>中心>左上 で ゃ がまた出る", (row) => {
+        expect(youon(drive(row, ["ul", "c", "ul"])).length).toBe(1);
     });
     it("か>き>く(左下へ隣接移動) で きゃ などが消える", () => {
         const r = drive("ka", ["ul", "dl"]);
         expect(r.char).toBe("く");
         expect(r.cells.some((c) => c.key.startsWith("ul."))).toBe(false);
     });
-    it("か>き>きゃ>き では きゃ などが出たまま(き の子なので)", () => {
-        expect(subs(drive("ka", ["ul", "ul.dl", "ul"])).length).toBe(3);
+    it("か>き>きゃ>き では きゃ と ぎ に戻り、きゅ・きょ は消える", () => {
+        const keys = drive("ka", ["ul", "ul.u", "ul"]).cells.filter((c) => c.kind === "sub").map((c) => c.key);
+        expect(keys.sort()).toEqual(["ul.u", "ul.ul"]);
     });
-    it("さ>し>右上HEX>左上 は今までどおり じょ (シフトHEXでは消さない)", () => {
-        expect(drive("sa", ["ul", "sh:u", "ul.u"]).char).toBe("じょ");
+    it("さ>し>しゃ>右上HEX では しゃ の先が消え、じ の上に じゃ が出る", () => {
+        const keys = drive("sa", ["ul", "ul.u", "sh:u"]).cells.filter((c) => c.kind === "sub").map((c) => c.key);
+        expect(keys).toEqual(["sh:u.u"]);
     });
     it("ふ>ふぁ>ひ>ふ では ふぁ を踏み直すまで ふぃ などが出ない", () => {
         const keys = drive("ha", ["dl", "dl.ul", "ul", "dl"]).cells.map((c) => c.key);
@@ -315,7 +391,7 @@ describe("handaku hex", () => {
     it("returning from the shift hex's handaku hex crosses the shift hex, which toggles back: は>上>半濁点HEX>中心 is ば", () => {
         expect(drive("ha", ["sh:u", "sh:u.u", "c"]).char).toBe("ば");
     });
-    it("no handaku hex before shifting: は shows none, は>へ shows none", () => {
+    it("no handaku hex before shifting: は shows none, は>へ shows none (only the route 2 べ)", () => {
         expect(drive("ha", []).cells.some((c) => c.shiftType === "handaku")).toBe(false);
         expect(drive("ha", ["ur"]).cells.some((c) => c.shiftType === "handaku")).toBe(false);
     });
@@ -354,7 +430,9 @@ describe("only the current char's handaku hex shows", () => {
         ["は>ほ>下HEX:ぼ shows only the down hex's", ["dr", "sh:d"], ["sh:d.d"]],
         ["は>ふ>下HEX:ぶ shows only the down hex's", ["dl", "sh:d"], ["sh:d.d"]],
         ["は>上:ば>び shows none (び has none)", ["sh:u", "ul"], []],
-        ["は>ひ>右上:び shows no shift hex's (び's own is the ぴ cell)", ["ul", "ul.ur"], []],
+        ["は>ひ>び shows no shift hex's (び's own is the ぴ cell)", ["ul", "ul.ul"], []],
+        ["は>上:ば>び>ぴ shows no shift hex's either", ["sh:u", "ul", "ul.ul"], []],
+        ["は>へ>べ (route 2) shows none (its ぺ is a plain cell)", ["ur", "ur.ur"], []],
         ["は>上>べ>半濁点HEX keeps only べ's", ["sh:u", "ur", "ur.ur"], ["ur.ur"]],
         ["は>上>べ>半濁点HEX>ぺ keeps only ぺ's", ["sh:u", "ur", "ur.ur", "ur"], ["ur.ur"]],
         ["は>上>ぶ>半濁点HEX>ぷ keeps only ぷ's", ["sh:u", "dl", "dl.dl", "dl"], ["dl.dl"]],
@@ -376,84 +454,159 @@ describe("only the current char's handaku hex shows", () => {
     });
 });
 
-// Hi: bi sits at hi's ur (the up hex's position). Landing on bi hides
-// hya / hyu / hyo and shows bya (ul) and pi's handaku hex (u); bya and pi
-// hide each other. Routes through the shift hexes are unchanged.
+// Hi (owner's figure hi-route-v3): route 2 is hi > ul = bi (shown as ゛),
+// with hya at hi's u. bi shows bya (u) and pi (ul, shown as ゜); pi shows
+// pya (u). Each ya relays yu (ul) / yo (ur). Landing on a child hides its
+// siblings. Route 1 (ba > bi) has the same tree under bi.
 describe("hi > bi > bya / pi", () => {
-    const keysOf = (keys: string[]) =>
+    const chs = (keys: string[]) =>
         drive("ha", keys)
             .cells.filter((c) => c.kind === "sub")
             .map((c) => c.ch)
             .sort();
     it.each([
-        ["は>ひ>ひゃ(左下)", "ひゃ", ["ul", "ul.dl"]],
-        ["は>ひ>ひゅ(左上)", "ひゅ", ["ul", "ul.ul"]],
-        ["は>ひ>ひょ(上)", "ひょ", ["ul", "ul.u"]],
-        ["は>ひ>び(右上)", "び", ["ul", "ul.ur"]],
-        ["は>ひ>び>びゃ(左上)", "びゃ", ["ul", "ul.ur", "ul.ur.ul"]],
-        ["は>ひ>び>びゃ>びゅ(左上)", "びゅ", ["ul", "ul.ur", "ul.ur.ul", "ul.ur.ul.ul"]],
-        ["は>ひ>び>びゃ>びょ(上)", "びょ", ["ul", "ul.ur", "ul.ur.ul", "ul.ur.ul.u"]],
-        ["は>ひ>び>ぴ(上)", "ぴ", ["ul", "ul.ur", "ul.ur.u"]],
-        ["は>ひ>び>ぴ>ぴゃ(左上)", "ぴゃ", ["ul", "ul.ur", "ul.ur.u", "ul.ur.u.ul"]],
-        ["は>ひ>び>ぴ>ぴゅ(上)", "ぴゅ", ["ul", "ul.ur", "ul.ur.u", "ul.ur.u.u"]],
-        ["は>ひ>び>ぴ>ぴょ(右上)", "ぴょ", ["ul", "ul.ur", "ul.ur.u", "ul.ur.u.ur"]],
-    ])("%s is %s", (_name, ch, keys) => {
-        const r = drive("ha", keys);
-        expect(r.char).toBe(ch);
-        expect(r.cancel).toBe(false);
-    });
-    it("ひ shows ひゃ ひゅ ひょ and び (masked as ゛ on the up hex's position)", () => {
-        const r = drive("ha", ["ul"]);
-        expect(keysOf(["ul"])).toEqual(["ひゃ", "ひゅ", "ひょ", "び"].sort());
-        const bi = r.cells.find((c) => c.key === "ul.ur");
-        expect(bi?.lab).toBe("゛");
-        expect(r.cells.some((c) => c.key === "sh:u")).toBe(false);
-    });
-    it("び hides ひゃ ひゅ ひょ and shows びゃ and ぴ (masked as ゜)", () => {
-        const r = drive("ha", ["ul", "ul.ur"]);
-        expect(r.selCell.lab).toBe("び");
-        expect(keysOf(["ul", "ul.ur"])).toEqual(["び", "びゃ", "ぴ"].sort());
-        expect(r.cells.find((c) => c.key === "ul.ur.u")?.lab).toBe("゜");
-    });
-    it("びゃ shows びゅ びょ and hides ぴ", () => {
-        expect(keysOf(["ul", "ul.ur", "ul.ur.ul"])).toEqual(["び", "びゃ", "びゅ", "びょ"].sort());
-    });
-    it("ぴ shows ぴゃ ぴゅ ぴょ and hides びゃ", () => {
-        const r = drive("ha", ["ul", "ul.ur", "ul.ur.u"]);
-        expect(r.selCell.lab).toBe("ぴ");
-        expect(keysOf(["ul", "ul.ur", "ul.ur.u"])).toEqual(["び", "ぴ", "ぴゃ", "ぴゅ", "ぴょ"].sort());
-    });
-    it("びゃ>び brings ぴ back and hides びゅ びょ", () => {
-        expect(keysOf(["ul", "ul.ur", "ul.ur.ul", "ul.ur"])).toEqual(["び", "びゃ", "ぴ"].sort());
-    });
-    it("ぴ>び brings びゃ back and hides ぴゃ ぴゅ ぴょ", () => {
-        expect(keysOf(["ul", "ul.ur", "ul.ur.u", "ul.ur"])).toEqual(["び", "びゃ", "ぴ"].sort());
-    });
-    it("び>ひ brings ひゃ ひゅ ひょ back and hides びゃ ぴ", () => {
-        expect(keysOf(["ul", "ul.ur", "ul"])).toEqual(["ひゃ", "ひゅ", "ひょ", "び"].sort());
-    });
-    it("ぴ>び>びゃ gives びゃ (ぴ's children are gone)", () => {
-        expect(drive("ha", ["ul", "ul.ur", "ul.ur.u", "ul.ur", "ul.ur.ul"]).char).toBe("びゃ");
-    });
-    it("びゃ>び>ぴ gives ぴ (びゃ's children are gone)", () => {
-        expect(drive("ha", ["ul", "ul.ur", "ul.ur.ul", "ul.ur", "ul.ur.u"]).char).toBe("ぴ");
-    });
-    it("ひ>(び を通らず びゃ の位置へ) does not give びゃ", () => {
-        expect(drive("ha", ["ul", "ul.ur.ul"]).char).not.toBe("びゃ");
-    });
-    it("び>ぴゅ の位置へまっすぐ動かすと ぴ を通るので ぴゅ になる", () => {
-        expect(drive("ha", ["ul", "ul.ur", "ul.ur.u.u"]).char).toBe("ぴゅ");
+        ["ひ ルート2① ひ", ["ul"], ["ひゃ", "び"]],
+        ["ひ ルート2② ひ>ひゃ", ["ul", "ul.u"], ["ひゃ", "ひゅ", "ひょ"]],
+        ["ひ ルート2③ ひ>び", ["ul", "ul.ul"], ["び", "びゃ", "ぴ"]],
+        ["ひ ルート2④ び>びゃ", ["ul", "ul.ul", "ul.ul.u"], ["び", "びゃ", "びゅ", "びょ"]],
+        ["ひ ルート2⑤ び>ぴ", ["ul", "ul.ul", "ul.ul.ul"], ["び", "ぴ", "ぴゃ"]],
+        ["ひ ルート2⑥ ぴ>ぴゃ", ["ul", "ul.ul", "ul.ul.ul", "ul.ul.ul.u"], ["び", "ぴ", "ぴゃ", "ぴゅ", "ぴょ"]],
+        // route 1's び is a base cell, so only its sub cells are listed
+        ["ひ ルート1② ば>び", ["sh:u", "ul"], ["びゃ", "ぴ"]],
+        ["ひ ルート1③ び>びゃ", ["sh:u", "ul", "ul.u"], ["びゃ", "びゅ", "びょ"]],
+        ["ひ ルート1④ び>ぴ", ["sh:u", "ul", "ul.ul"], ["ぴ", "ぴゃ"]],
+        ["ひ ルート1⑤ ぴ>ぴゃ", ["sh:u", "ul", "ul.ul", "ul.ul.u"], ["ぴ", "ぴゃ", "ぴゅ", "ぴょ"]],
+        ["び>ひ brings ひゃ back", ["ul", "ul.ul", "ul"], ["ひゃ", "び"]],
+        ["びゃ>び brings ぴ back", ["ul", "ul.ul", "ul.ul.u", "ul.ul"], ["び", "びゃ", "ぴ"]],
+        ["ぴ>び brings びゃ back", ["ul", "ul.ul", "ul.ul.ul", "ul.ul"], ["び", "びゃ", "ぴ"]],
+    ] as [string, string[], string[]][])("%s shows %j", (_name, keys, want) => {
+        expect(chs(keys)).toEqual([...want].sort());
     });
     it.each([
-        ["は>上HEX:ば>左上:び", "び", ["sh:u", "ul"]],
-        ["は>上HEX:ば>び>びゃ", "びゃ", ["sh:u", "ul", "ul.dl"]],
-        ["は>上HEX:ば>び>びゅ", "びゅ", ["sh:u", "ul", "ul.ul"]],
-        ["は>上HEX:ば>び>びょ", "びょ", ["sh:u", "ul", "ul.u"]],
-        ["は>下HEX:ば>び>びゃ", "びゃ", ["sh:d", "ul", "ul.dl"]],
-    ])("unchanged route %s is %s", (_name, ch, keys) => {
+        ["は>ひ>ひゃ", "ひゃ", ["ul", "ul.u"]],
+        ["は>ひ>ひゃ>ひゅ(左上)", "ひゅ", ["ul", "ul.u", "ul.u.ul"]],
+        ["は>ひ>ひゃ>ひょ(右上)", "ひょ", ["ul", "ul.u", "ul.u.ur"]],
+        ["は>ひ>び", "び", ["ul", "ul.ul"]],
+        ["は>ひ>び>びゃ(上)", "びゃ", ["ul", "ul.ul", "ul.ul.u"]],
+        ["は>ひ>び>びゃ>びゅ(左上)", "びゅ", ["ul", "ul.ul", "ul.ul.u", "ul.ul.u.ul"]],
+        ["は>ひ>び>びゃ>びょ(右上)", "びょ", ["ul", "ul.ul", "ul.ul.u", "ul.ul.u.ur"]],
+        ["は>ひ>び>ぴ(左上)", "ぴ", ["ul", "ul.ul", "ul.ul.ul"]],
+        ["は>ひ>び>ぴ>ぴゃ(上)", "ぴゃ", ["ul", "ul.ul", "ul.ul.ul", "ul.ul.ul.u"]],
+        ["は>ひ>び>ぴ>ぴゃ>ぴゅ(左上)", "ぴゅ", ["ul", "ul.ul", "ul.ul.ul", "ul.ul.ul.u", "ul.ul.ul.u.ul"]],
+        ["は>ひ>び>ぴ>ぴゃ>ぴょ(右上)", "ぴょ", ["ul", "ul.ul", "ul.ul.ul", "ul.ul.ul.u", "ul.ul.ul.u.ur"]],
+        ["は>上HEX:ば>び", "び", ["sh:u", "ul"]],
+        ["は>上HEX:ば>び>びゃ", "びゃ", ["sh:u", "ul", "ul.u"]],
+        ["は>上HEX:ば>び>びゃ>びゅ", "びゅ", ["sh:u", "ul", "ul.u", "ul.u.ul"]],
+        ["は>上HEX:ば>び>びゃ>びょ", "びょ", ["sh:u", "ul", "ul.u", "ul.u.ur"]],
+        ["は>上HEX:ば>び>ぴ", "ぴ", ["sh:u", "ul", "ul.ul"]],
+        ["は>上HEX:ば>び>ぴ>ぴゃ>ぴょ", "ぴょ", ["sh:u", "ul", "ul.ul", "ul.ul.u", "ul.ul.u.ur"]],
+        ["は>下HEX:ば>び>びゃ", "びゃ", ["sh:d", "ul", "ul.u"]],
+    ] as [string, string, string[]][])("%s is %s", (_name, ch, keys) => {
         const r = drive("ha", keys);
         expect(r.char).toBe(ch);
         expect(r.cancel).toBe(false);
+    });
+    it("び shows ゛ until landed on, ぴ shows ゜ until landed on", () => {
+        expect(drive("ha", ["ul"]).cells.find((c) => c.key === "ul.ul")?.lab).toBe("゛");
+        expect(drive("ha", ["ul", "ul.ul"]).cells.find((c) => c.key === "ul.ul.ul")?.lab).toBe("゜");
+        expect(drive("ha", ["sh:u", "ul"]).cells.find((c) => c.key === "ul.ul")?.lab).toBe("゜");
+        expect(drive("ha", ["ul", "ul.ul", "ul.ul.ul"]).selCell.lab).toBe("ぴ");
+    });
+    it("ひ no longer has び at its ur (the up hex stays the shift hex)", () => {
+        expect(drive("ha", ["ul"]).cells.some((c) => c.key === "ul.ur")).toBe(false);
+        expect(drive("ha", ["ul", "sh:u"]).char).toBe("び");
+    });
+    it("ひ>(び を通らず びゃ の位置へ) does not give びゃ", () => {
+        expect(drive("ha", ["ul", "ul.ul.u"]).char).not.toBe("びゃ");
+    });
+});
+
+// Char > up hex (shi > up hex = ji): the youon shows around the up hex
+// instead of around the char (ja above it), and the char's own panels
+// (sha) go away. hi > up hex = bi shows pi above the hex (in place of pa's
+// handaku hex) and bya at its ur. From the center (route 1) nothing
+// changes.
+describe("char > up hex: youon around the hex", () => {
+    const subs = (row: RowKey, keys: string[]) =>
+        drive(row, keys)
+            .cells.filter((c) => c.kind === "sub")
+            .map((c) => c.key + ":" + c.ch)
+            .sort();
+    it.each([
+        ["sa", "じ", "じゃ", "じゅ", "じょ"],
+        ["ka", "ぎ", "ぎゃ", "ぎゅ", "ぎょ"],
+        ["ta", "ぢ", "ぢゃ", "ぢゅ", "ぢょ"],
+    ] as [RowKey, string, string, string, string][])("%s: 左上>上HEX = %s、上に %s (%s / %s)", (row, c, ya, yu, yo) => {
+        expect(drive(row, ["ul", "sh:u"]).char).toBe(c);
+        expect(subs(row, ["ul", "sh:u"])).toEqual(["sh:u.u:" + ya]);
+        expect(drive(row, ["ul", "sh:u", "sh:u.u"]).char).toBe(ya);
+        expect(drive(row, ["ul", "sh:u", "sh:u.u", "sh:u.u.ul"]).char).toBe(yu);
+        expect(drive(row, ["ul", "sh:u", "sh:u.u", "sh:u.u.ur"]).char).toBe(yo);
+    });
+    it("ひ トグル② は>ひ>上HEX = び: 上に ぴ (゜)、右上に びゃ。ひゃ と ぱ の半濁点HEX は出ない", () => {
+        const r = drive("ha", ["ul", "sh:u"]);
+        expect(r.char).toBe("び");
+        expect(subs("ha", ["ul", "sh:u"])).toEqual(["sh:u.u:ぴ", "sh:u.ur:びゃ"]);
+        expect(r.cells.find((c) => c.key === "sh:u.u")?.lab).toBe("゜");
+        expect(r.cells.some((c) => c.shiftType === "handaku")).toBe(false);
+    });
+    it.each([
+        ["ぴ", ["sh:u.u"]],
+        ["ぴゃ", ["sh:u.u", "sh:u.u.u"]],
+        ["ぴゅ", ["sh:u.u", "sh:u.u.ul"]],
+        ["ぴょ", ["sh:u.u", "sh:u.u.ur"]],
+        ["びゃ", ["sh:u.ur"]],
+        ["びゅ", ["sh:u.ur", "sh:u.ur.ul"]],
+        ["びょ", ["sh:u.ur", "sh:u.ur.ur"]],
+    ] as [string, string[]][])("は>ひ>上HEX(び)>… is %s", (want, keys) => {
+        const r = drive("ha", ["ul", "sh:u", ...keys]);
+        expect(r.char).toBe(want);
+        expect(r.cancel).toBe(false);
+    });
+    it("ぴ shows ぴゃ ぴゅ ぴょ directly and hides びゃ; びゃ shows びゅ びょ and hides ぴ", () => {
+        expect(subs("ha", ["ul", "sh:u", "sh:u.u"])).toEqual(
+            ["sh:u.u:ぴ", "sh:u.u.u:ぴゃ", "sh:u.u.ul:ぴゅ", "sh:u.u.ur:ぴょ"].sort(),
+        );
+        expect(subs("ha", ["ul", "sh:u", "sh:u.ur"])).toEqual(
+            ["sh:u.ur:びゃ", "sh:u.ur.ul:びゅ", "sh:u.ur.ur:びょ"].sort(),
+        );
+    });
+    it("toggling back (し>上HEX>じ>上HEX) brings し's own youon back", () => {
+        const r = drive("sa", ["ul", "sh:u", "ul", "sh:u"]);
+        expect(r.char).toBe("し");
+        expect(subs("sa", ["ul", "sh:u", "ul", "sh:u"])).toEqual(["ul.u:しゃ", "ul.ul:じ"].sort());
+    });
+    it("from the center (route 1) nothing changes: は>上HEX shows ぱ's handaku hex, は>上>び>上 = びゃ", () => {
+        expect(drive("ha", ["sh:u"]).cells.some((c) => c.key === "sh:u.u" && c.shiftType === "handaku")).toBe(true);
+        expect(drive("ha", ["sh:u", "ul", "ul.u"]).char).toBe("びゃ");
+        expect(drive("sa", ["sh:u", "ul", "ul.u"]).char).toBe("じゃ");
+    });
+    it("the down hex keeps the char's own youon: さ>し>下HEX>上 = じゃ", () => {
+        expect(drive("sa", ["ul", "sh:d", "ul.u"]).char).toBe("じゃ");
+    });
+});
+
+// The same youon shape on every row: ya relays yu (ul) / yo (ur).
+describe("youon: ya relays yu / yo", () => {
+    it.each([
+        ["na", "にゃ", "にゅ", "にょ"],
+        ["ma", "みゃ", "みゅ", "みょ"],
+        ["ra", "りゃ", "りゅ", "りょ"],
+        ["ka", "きゃ", "きゅ", "きょ"],
+        ["ta", "ちゃ", "ちゅ", "ちょ"],
+    ] as [RowKey, string, string, string][])("%s: ゃ=%s ゅ=%s ょ=%s", (row, ya, yu, yo) => {
+        expect(drive(row, ["ul", "ul.u"]).char).toBe(ya);
+        expect(drive(row, ["ul", "ul.u", "ul.u.ul"]).char).toBe(yu);
+        expect(drive(row, ["ul", "ul.u", "ul.u.ur"]).char).toBe(yo);
+        expect(drive(row, ["ul"]).cells.some((c) => c.key === "ul.u.ul")).toBe(false);
+    });
+    it("the handaku layer's ぴ uses the same shape: ぴ>ぴゃ>ぴゅ / ぴょ", () => {
+        const layer = ROWS.ha.handaku!;
+        expect(layer.ul).toEqual({ c: "ぴ", sub: { u: { c: "ぴゃ", solo: true, sub: { ul: "ぴゅ", ur: "ぴょ" } } } });
+    });
+    it("route 1 ぢゃ uses the common shape (ぢゅ at ul)", () => {
+        expect(drive("ta", ["sh:u", "ul", "ul.u", "ul.u.ul"]).char).toBe("ぢゅ");
+        expect(drive("ta", ["sh:u", "ul", "ul.u", "ul.u.ur"]).char).toBe("ぢょ");
     });
 });
 
@@ -480,27 +633,40 @@ describe("child char > shift hex re-shifts that child", () => {
 });
 
 describe("gairaion / nesting", () => {
-    it("う訪問時点でうぇと同時にうぉも現れる(うぇを経由する必要はない)", () => {
-        const r = drive("a", ["dl"]);
-        expect(r.cells.some((c) => c.key === "dl.d.dr" && c.ch === "うぉ")).toBe(true);
+    it("う>左下", () => {
+        expect(drive("a", ["dl", "dl.dl"]).char).toBe("ヴ");
     });
-    it("う>うぉ", () => {
-        expect(drive("a", ["dl", "dl.d", "dl.d.dr"]).char).toBe("うぉ");
+    it("う に乗ると周りには ヴ だけが出る", () => {
+        const keys = drive("a", ["dl"]).cells.map((c) => c.key);
+        expect(keys.filter((k) => k.startsWith("dl."))).toEqual(["dl.dl"]);
     });
-    it("う>うぉ>下", () => {
-        expect(drive("a", ["dl", "dl.d", "dl.d.dr", "dl.d.dr.d"]).char).toBe("ヴォ");
+    it("ヴ の周りには何も出ない", () => {
+        const keys = drive("a", ["dl", "dl.dl"]).cells.map((c) => c.key);
+        expect(keys.filter((k) => k.startsWith("dl.dl."))).toEqual([]);
     });
-    it("う>うぃ>下", () => {
-        expect(drive("a", ["dl", "dl.dl", "dl.dl.d"]).char).toBe("ヴィ");
+    it("た>つ>左下 = づ(乗るまで濁点ヒント)", () => {
+        expect(drive("ta", ["dl"]).cells.find((c) => c.key === "dl.dl")?.lab).toBe("゛");
+        expect(drive("ta", ["dl", "dl.dl"]).char).toBe("づ");
     });
-    it("う>うぇ>下", () => {
-        expect(drive("a", ["dl", "dl.d", "dl.d.d"]).char).toBe("ヴェ");
+    it("た>つ>左上 = つぁ", () => {
+        expect(drive("ta", ["dl", "dl.ul"]).char).toBe("つぁ");
     });
-    it("う>左上", () => {
-        expect(drive("a", ["dl", "dl.ul"]).char).toBe("ヴァ");
+    it("た>つ>つぁ>上 = づぁ", () => {
+        expect(drive("ta", ["dl", "dl.ul", "dl.ul.u"]).char).toBe("づぁ");
     });
-    it("た>濁>づ>左下", () => {
-        expect(drive("ta", ["sh:u", "dl", "dl.dl"]).char).toBe("ヅァ");
+    it("た>つ: づぁ は つぁ に乗るまで出ない", () => {
+        expect(drive("ta", ["dl"]).cells.some((c) => c.key === "dl.ul.u")).toBe(false);
+    });
+    it("た>つ>つぁ: づ・っ は消えない", () => {
+        const keys = drive("ta", ["dl", "dl.ul"]).cells.map((c) => c.key);
+        expect(keys).toEqual(expect.arrayContaining(["dl.dl", "dl.d", "dl.ul.u"]));
+    });
+    it("た>つ>下 = っ(今までどおり)", () => {
+        expect(drive("ta", ["dl", "dl.d"]).char).toBe("っ");
+    });
+    it("た>濁>づ には子が出ない(ヅァ は無くした)", () => {
+        const keys = drive("ta", ["sh:u", "dl"]).cells.map((c) => c.key);
+        expect(keys.filter((k) => k.startsWith("dl."))).toEqual([]);
     });
     it("は>濁>ぶ>ぶぁ", () => {
         expect(drive("ha", ["sh:u", "dl", "dl.ul"]).char).toBe("ぶぁ");

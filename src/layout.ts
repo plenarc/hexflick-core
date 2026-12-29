@@ -9,9 +9,8 @@ export type ShiftType = "daku" | "handaku" | "small";
 
 // A sub map's keys are normally a single Dir, but may chain directions
 // (e.g. "d.dr") to place a cell multiple hops from the parent while still
-// revealing it alongside the parent's other, single-hop children — see
-// uo below, which must sit past ue's position without requiring ue
-// itself to be visited first.
+// revealing it alongside the parent's other, single-hop children (uo
+// used this to sit past ue's position; unused while uo is removed).
 export type SubMap = Partial<Record<string, Entry>>;
 
 export type Entry =
@@ -21,7 +20,10 @@ export type Entry =
     // in `c` as the label too — mirroring the shift hex's hover reveal.
     // solo: true hides this cell's siblings while it is visited, so its own
     // children can take their places (hi > bi hides hya / hyu / hyo).
-    | { c: string; lab?: string; hint?: boolean; solo?: boolean; sub?: SubMap }
+    // hex: on a base cell, a sub map shown around the up shift hex instead
+    // of this char's own sub map, while that hex has just switched this
+    // char's layer (shi > up hex = ji shows ja above the hex).
+    | { c: string; lab?: string; hint?: boolean; solo?: boolean; sub?: SubMap; hex?: SubMap }
     // outer: on a shift hex, the layer of the handaku hex that appears just
     // outside it while that hex's shift is on (ha: ba -> pa above it).
     | { shift: ShiftType; outer?: ShiftType };
@@ -62,18 +64,23 @@ const SH = (s: ShiftType, outer?: ShiftType): Entry => (outer ? { shift: s, oute
 // Handaku hex: placed in a voiced char's sub map, it appears once that
 // char is visited and switches to the handaku layer (be -> pe).
 const HS: Entry = { shift: "handaku" };
-// Youon (small-kana digraph) layout: counter-clockwise from bottom-left.
-const Y = (c: string, ya: Entry, yu: Entry, yo: Entry): Entry => ({
+// Youon (small-kana digraph) layout, matching the ya key's own flicks:
+// ya is a relay at the char's u, with yu at ya's ul and yo at its ur.
+// ya is solo, so it hides the char's other children (e.g. the daku char
+// straight out from ki). extra adds those other children.
+const YA = (ya: string, yu: string, yo: string): Entry => ({ c: ya, solo: true, sub: { ul: yu, ur: yo } });
+const Y = (c: string, ya: string, yu: string, yo: string, extra: SubMap = {}): Extract<Entry, { c: string }> => ({
     c,
-    sub: { dl: ya, ul: yu, u: yo },
+    sub: { u: YA(ya, yu, yo), ...extra },
 });
 
 // Fu and its gairaion: fu shows only fa at its ul; fi/fe/fo appear around
-// fa (u / ul / dl) once fa is visited. This leaves fu's dl free (for bu's
-// handaku hex) and keeps fo off the down shift hex.
+// fa (u / ul / dl) once fa is visited. This leaves fu's dl free (for the
+// daku / handaku char straight out) and keeps fo off the down shift hex.
+const FA = (a: string, i: string, e: string, o: string): SubMap => ({ ul: { c: a, sub: { u: i, ul: e, dl: o } } });
 const F = (c: string, a: string, i: string, e: string, o: string, extra: SubMap = {}): Entry => ({
     c,
-    sub: { ul: { c: a, sub: { u: i, ul: e, dl: o } }, ...extra },
+    sub: { ...FA(a, i, e, o), ...extra },
 });
 
 export const HINT: Record<ShiftType, string> = {
@@ -82,61 +89,33 @@ export const HINT: Record<ShiftType, string> = {
     small: "小",
 };
 
-// A daku shortcut: reaching the voiced kana directly from its unvoiced
-// consonant cell, without a detour through the shift hex. Hidden behind
-// HINT.daku until selected (see Entry.hint), matching the shift hex's look.
-const D = (c: string): Entry => ({ c, lab: HINT.daku, hint: true });
+// A daku shortcut (route 2): reaching the voiced kana directly from its
+// unvoiced char, at the cell straight out from the center past that char
+// (ku > dl = gu, ke > ur = ge), so the finger keeps moving in one line.
+// Hidden behind HINT.daku until selected (see Entry.hint), matching the
+// shift hex's look. solo hides the char's other children once visited;
+// sub carries the same children the voiced char has in the daku layer.
+const D = (c: string, sub?: SubMap): Entry => ({ c, lab: HINT.daku, hint: true, solo: true, ...(sub ? { sub } : {}) });
+// The handaku counterpart of D (bi > ul = pi), hidden behind HINT.handaku.
+const P = (c: string, sub?: SubMap): Entry => ({ c, lab: HINT.handaku, hint: true, solo: true, ...(sub ? { sub } : {}) });
 
-// Hi and its voiced chars: bi sits at hi's ur (the up shift hex's position,
-// masked behind HINT.daku like D). Landing on bi hides hya / hyu / hyo and
-// shows bya at its ul and pi's handaku hex (masked behind HINT.handaku) at
-// its u. bya relays byu / byo; pi shows pya / pyu / pyo directly. bya and
-// pi hide each other.
-const HI: Entry = {
-    c: "ひ",
-    sub: {
-        dl: "ひゃ",
-        ul: "ひゅ",
-        u: "ひょ",
-        ur: {
-            c: "び",
-            lab: HINT.daku,
-            hint: true,
-            solo: true,
-            sub: {
-                ul: { c: "びゃ", solo: true, sub: { ul: "びゅ", u: "びょ" } },
-                u: {
-                    c: "ぴ",
-                    lab: HINT.handaku,
-                    hint: true,
-                    solo: true,
-                    sub: { ul: "ぴゃ", u: "ぴゅ", ur: "ぴょ" },
-                },
-            },
-        },
-    },
-};
+
+// Pi and its youon, the same under hi > bi (route 2) and ba > bi (route 1).
+const PI: Entry = P("ぴ", { u: YA("ぴゃ", "ぴゅ", "ぴょ") });
+
+// The youon reached through the up shift hex from the char (shi > up hex
+// = ji): ya sits above the hex, relaying yu / yo as usual.
+const HY = (ya: string, yu: string, yo: string): SubMap => ({ u: YA(ya, yu, yo) });
 
 export const ROWS: Record<RowKey, Row> = {
     a: {
         base: {
             c: "あ",
             ul: "い",
-            dl: {
-                c: "う",
-                sub: {
-                    ul: "ヴァ",
-                    dl: { c: "うぃ", sub: { d: "ヴィ" } },
-                    d: { c: "うぇ", sub: { d: "ヴェ" } },
-                    // uo sits at ue's dr (2 hops from u), but reveals as
-                    // soon as u itself is visited — same moment as ue and
-                    // its other direct children — instead of requiring a
-                    // separate visit to ue first. A direct u.dr placement
-                    // isn't usable here: that coordinate collides with the
-                    // small-shift hex at the base row's "d" position.
-                    "d.dr": { c: "うぉ", sub: { d: "ヴォ" } },
-                },
-            },
+            // u > dl = vu only. ui / ue / uo and va / vi / ve / vo are
+            // removed for now: a sits at the left edge, so anything further
+            // left of u runs off a phone screen (spec §5).
+            dl: { c: "う", sub: { dl: "ヴ" } },
             ur: "え",
             dr: "お",
             u: SH("small"),
@@ -147,16 +126,16 @@ export const ROWS: Record<RowKey, Row> = {
     ka: {
         base: {
             c: "か",
-            ul: Y("き", "きゃ", "きゅ", "きょ"),
-            dl: { c: "く", sub: { dr: D("ぐ") } },
-            ur: "け",
-            dr: "こ",
+            ul: Y("き", "きゃ", "きゅ", "きょ", { ul: D("ぎ", { u: YA("ぎゃ", "ぎゅ", "ぎょ") }) }),
+            dl: { c: "く", sub: { dl: D("ぐ") } },
+            ur: { c: "け", sub: { ur: D("げ") } },
+            dr: { c: "こ", sub: { dr: D("ご") } },
             u: SH("daku"),
             d: SH("daku"),
         },
         daku: {
             c: "が",
-            ul: Y("ぎ", "ぎゃ", "ぎゅ", "ぎょ"),
+            ul: { ...Y("ぎ", "ぎゃ", "ぎゅ", "ぎょ"), hex: HY("ぎゃ", "ぎゅ", "ぎょ") },
             dl: "ぐ",
             ur: "げ",
             dr: "ご",
@@ -165,16 +144,16 @@ export const ROWS: Record<RowKey, Row> = {
     sa: {
         base: {
             c: "さ",
-            ul: Y("し", "しゃ", "しゅ", "しょ"),
-            dl: { c: "す", sub: { dr: D("ず") } },
-            ur: "せ",
-            dr: "そ",
+            ul: Y("し", "しゃ", "しゅ", "しょ", { ul: D("じ", { u: YA("じゃ", "じゅ", "じょ") }) }),
+            dl: { c: "す", sub: { dl: D("ず") } },
+            ur: { c: "せ", sub: { ur: D("ぜ") } },
+            dr: { c: "そ", sub: { dr: D("ぞ") } },
             u: SH("daku"),
             d: SH("daku"),
         },
         daku: {
             c: "ざ",
-            ul: Y("じ", "じゃ", "じゅ", "じょ"),
+            ul: { ...Y("じ", "じゃ", "じゅ", "じょ"), hex: HY("じゃ", "じゅ", "じょ") },
             dl: "ず",
             ur: "ぜ",
             dr: "ぞ",
@@ -183,17 +162,23 @@ export const ROWS: Record<RowKey, Row> = {
     ta: {
         base: {
             c: "た",
-            ul: Y("ち", "ちゃ", "ちゅ", "ちょ"),
-            dl: { c: "つ", sub: { dl: "つぁ", d: "っ" } },
-            ur: { c: "て", sub: { u: "てぃ" } },
-            dr: { c: "と", sub: { ur: "とぅ" } },
+            // Route 2's dya keeps dyu at its u instead of ul: one more column
+            // left of ta's leftmost key would run far off the screen.
+            ul: Y("ち", "ちゃ", "ちゅ", "ちょ", {
+                ul: D("ぢ", { u: { c: "ぢゃ", solo: true, sub: { u: "ぢゅ", ur: "ぢょ" } } }),
+            }),
+            // tsu > dl = du (daku hint until selected, like ku > gu);
+            // tsu > ul = tsa, a relay whose u is dua.
+            dl: { c: "つ", sub: { dl: D("づ"), ul: { c: "つぁ", sub: { u: "づぁ" } }, d: "っ" } },
+            ur: { c: "て", sub: { u: "てぃ", ur: D("で", { u: "でぃ" }) } },
+            dr: { c: "と", sub: { ur: "とぅ", dr: D("ど", { ur: "どぅ" }) } },
             u: SH("daku"),
             d: SH("daku"),
         },
         daku: {
             c: "だ",
-            ul: Y("ぢ", "ぢゃ", "ぢゅ", "ぢょ"),
-            dl: { c: "づ", sub: { dl: "ヅァ" } },
+            ul: { ...Y("ぢ", "ぢゃ", "ぢゅ", "ぢょ"), hex: HY("ぢゃ", "ぢゅ", "ぢょ") },
+            dl: "づ",
             ur: { c: "で", sub: { u: "でぃ" } },
             dr: { c: "ど", sub: { ur: "どぅ" } },
         },
@@ -210,10 +195,16 @@ export const ROWS: Record<RowKey, Row> = {
     ha: {
         base: {
             c: "は",
-            ul: HI,
-            dl: F("ふ", "ふぁ", "ふぃ", "ふぇ", "ふぉ"),
-            ur: "へ",
-            dr: "ほ",
+            ul: Y("ひ", "ひゃ", "ひゅ", "ひょ", { ul: D("び", { u: YA("びゃ", "びゅ", "びょ"), ul: PI }) }),
+            dl: F("ふ", "ふぁ", "ふぃ", "ふぇ", "ふぉ", {
+                dl: D("ぶ", { ...FA("ぶぁ", "ぶぃ", "ぶぇ", "ぶぉ"), dl: P("ぷ", FA("ぷぁ", "ぷぃ", "ぷぇ", "ぷぉ")) }),
+            }),
+            // Route 2's handaku sits one more cell straight out (he > be > pe).
+            // It is a plain cell masked as ゜ (P), not a handaku hex (HS):
+            // switching to the handaku layer would rebuild he's position as
+            // route 1's pe and lose this tree.
+            ur: { c: "へ", sub: { ur: D("べ", { ur: P("ぺ") }) } },
+            dr: { c: "ほ", sub: { dr: D("ぼ", { dr: P("ぽ") }) } },
             // Both hexes shift to daku; a handaku hex then appears just
             // outside the hex that was used.
             u: SH("daku", "handaku"),
@@ -224,7 +215,15 @@ export const ROWS: Record<RowKey, Row> = {
         // finger stays on one after switching.
         daku: {
             c: "ば",
-            ul: Y("び", "びゃ", "びゅ", "びょ"),
+            // hi > up hex = bi: pi above the hex (in place of pa's handaku
+            // hex) shows pya / pyu / pyo directly; bya at the hex's ur.
+            ul: {
+                ...Y("び", "びゃ", "びゅ", "びょ", { ul: PI }),
+                hex: {
+                    u: P("ぴ", { u: "ぴゃ", ul: "ぴゅ", ur: "ぴょ" }),
+                    ur: YA("びゃ", "びゅ", "びょ"),
+                },
+            },
             dl: F("ぶ", "ぶぁ", "ぶぃ", "ぶぇ", "ぶぉ", { dl: HS }),
             ur: { c: "べ", sub: { ur: HS } },
             dr: { c: "ぼ", sub: { dr: HS } },
@@ -309,6 +308,9 @@ export const elabel = (e: CharEntry): string =>
 
 export const subOf = (e: Entry | undefined): SubMap | null =>
     e != null && typeof e === "object" && "sub" in e && e.sub ? e.sub : null;
+
+export const hexOf = (e: Entry | undefined): SubMap | null =>
+    e != null && typeof e === "object" && "hex" in e && e.hex ? e.hex : null;
 
 // Structural param (not engine.ts's State) to avoid a circular import.
 export const layerOf = (st: { row: Row; shift: ShiftType | null }): Layer =>

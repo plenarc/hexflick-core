@@ -5,6 +5,7 @@ import {
     echar,
     elabel,
     HINT,
+    hexOf,
     isShift,
     layerOf,
     subOf,
@@ -78,8 +79,8 @@ interface WorkingCell extends Cell {
 // that hasn't been visited yet (root itself must already be visited). A
 // sub key may chain multiple directions (e.g. "d.dr") to place a cell
 // several hops out from `parent` while still revealing it at the same
-// time as parent's other, single-hop children (e.g. uo needs to sit past
-// ue's position without requiring ue itself to be visited first).
+// time as parent's other, single-hop children (uo used this to sit past
+// ue's position; unused while uo is removed from the layout).
 function expandBloom(cells: WorkingCell[], root: WorkingCell, st: State): void {
     const stack: WorkingCell[] = [root];
     while (stack.length) {
@@ -123,6 +124,13 @@ function expandBloom(cells: WorkingCell[], root: WorkingCell, st: State): void {
 
 function shiftCell(key: string, p: { x: number; y: number }, t: ShiftType, dir?: Dir): WorkingCell {
     return { key, x: p.x, y: p.y, kind: "shift", dir, shiftType: t, ch: HINT[t], lab: HINT[t] };
+}
+
+// The root char's hex sub map (layout Entry.hex), if it is the one to
+// show: the up hex was landed on from that char (visited "sh:u").
+function hexTree(st: State): ReturnType<typeof hexOf> {
+    if (!st.rootDir || !st.visited.has("sh:u")) return null;
+    return hexOf(layerOf(st)[st.rootDir]);
 }
 
 function curRoot(st: State): string {
@@ -187,15 +195,20 @@ function buildCells(st: State): WorkingCell[] {
         if (isShift(e)) {
             const p = pos(st.cx, st.cy, dir);
             cells.push(shiftCell("sh:" + dir, p, e.shift, dir));
-            if (e.outer && st.shift && st.shiftDir === dir && st.handakuOnHex) {
+            // The hex tree takes the handaku hex's place (hi > up hex: pi).
+            if (e.outer && st.shift && st.shiftDir === dir && st.handakuOnHex && !(dir === "u" && hexTree(st))) {
                 cells.push(shiftCell("sh:" + dir + "." + dir, pos(p.x, p.y, dir), e.outer));
             }
         }
     }
 
-    // Bloom: the root's sub-tree. Only children of already-visited nodes
-    // are expanded.
-    if (st.rootDir) {
+    // Bloom: the root's sub-tree, or the hex tree around the up hex in its
+    // place. Only children of already-visited nodes are expanded.
+    const hex = hexTree(st);
+    if (hex) {
+        const h = cells.find((c) => c.key === "sh:u")!;
+        expandBloom(cells, { ...h, entry: { c: h.ch, sub: hex } }, st);
+    } else if (st.rootDir) {
         const root = cells.find((c) => c.key === st.rootDir);
         if (root && subOf(root.entry)) expandBloom(cells, root, st);
     }
@@ -262,6 +275,11 @@ export function compute(
             if (best.dir) {
                 state.shiftDir = state.shift ? best.dir : null;
                 state.handakuOnHex = true;
+                // Landing on the up hex from a char starts its hex tree
+                // (layout Entry.hex) afresh; any shift hex forgets the last
+                // one. From the center (route 1) there is none.
+                for (const k of state.visited) if (k.startsWith("sh:")) state.visited.delete(k);
+                if (best.dir === "u" && state.rootDir) state.visited.add(best.key);
             } else if (!state.shift) state.shiftDir = null;
             cells = buildCells(state);
             best = cells.find((c) => c.key === best!.key) || best;
