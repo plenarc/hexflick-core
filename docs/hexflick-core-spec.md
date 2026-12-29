@@ -1,6 +1,6 @@
 # HEXフリック — `hexflick-core` / `hexflick-web` 切り出し指示書
 
-Claude Code 向けの実装指示書です。既存の単一HTMLプロトタイプ（`hexflick-prototype.html`）から、プラットフォーム非依存の入力ロジックを純粋なTypeScriptライブラリ（`core`）として切り出し、それをブラウザで動かす公開デモ（`web`）に分離します。
+Claude Code 向けの実装指示書です。既存の単一HTMLプロトタイプから、プラットフォーム非依存の入力ロジックを純粋なTypeScriptライブラリ（`core`）として切り出し、それをブラウザで動かす公開デモ（`web`）に分離します。
 
 ---
 
@@ -32,7 +32,9 @@ hexflick-core/
 │   ├── main.ts          # DOM描画・PointerEvents配線のみ（ロジックは持たない）
 │   └── style.css
 ├── docs/
-│   └── hexflick-prototype.html   # 初代プロトタイプをそのまま保存
+│   ├── hexflick-core-spec.md     # この指示書
+│   ├── specifications.md         # 利用者向けの仕様書
+│   └── img/                      # 仕様書の図 (*.drawio.svg)
 ├── package.json
 ├── tsconfig.json
 ├── LICENSE              # Apache-2.0
@@ -405,8 +407,7 @@ export function compute(
 ## 9. 最初の一歩（推奨手順）
 
 1. Vite + TS + vitest で空リポジトリ雛形を作る。
-2. `docs/hexflick-prototype.html` に既存HTMLをそのままコピー（証跡）。
-3. `geometry.ts` → `layout.ts` → `engine.ts` の順に、プロトタイプの該当部分を DOM 非依存で移植。
-4. §5 のテストベクタを `test/` に実装し、緑になるまで移植を調整。
-5. `demo/main.ts` に描画・配線を移植し、ブラウザで実機確認。
-6. README / LICENSE / GitHub Pages 設定。
+2. `geometry.ts` → `layout.ts` → `engine.ts` の順に、プロトタイプの該当部分を DOM 非依存で移植。
+3. §5 のテストベクタを `test/` に実装し、緑になるまで移植を調整。
+4. `demo/main.ts` に描画・配線を移植し、ブラウザで実機確認。
+5. README / LICENSE / GitHub Pages 設定。

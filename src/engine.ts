@@ -1,5 +1,4 @@
 // Selection-resolution engine (compute / buildCells / createState). Pure.
-// Ported from docs/hexflick-prototype.html.
 import { DIRS, type Dir, pos } from "./geometry";
 import {
     echar,
