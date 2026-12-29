@@ -216,23 +216,23 @@ export function compute(
 ): ComputeResult {
     let cells = buildCells(state);
 
-    // Center dead zone.
+    // Center dead zone: counts as landing on the center (see below), so a
+    // fast finger that jumps straight into it still drops the bloom.
+    let best: WorkingCell | null = null;
+    let bd = Infinity;
     if (Math.hypot(x - state.cx, y - state.cy) < cfg.th) {
-        const c = cells.find((c) => c.kind === "center");
-        if (c) {
-            state.lastSel = c.key;
-            return { char: c.ch, cells, selCell: c, cancel: false };
-        }
+        best = cells.find((c) => c.kind === "center") ?? null;
+        bd = 0;
     }
 
     // Nearest cell.
-    let best: WorkingCell | null = null;
-    let bd = Infinity;
-    for (const c of cells) {
-        const d = Math.hypot(x - c.x, y - c.y);
-        if (d < bd) {
-            bd = d;
-            best = c;
+    if (!best) {
+        for (const c of cells) {
+            const d = Math.hypot(x - c.x, y - c.y);
+            if (d < bd) {
+                bd = d;
+                best = c;
+            }
         }
     }
     if (!best) throw new Error("buildCells() must return at least the center cell");
@@ -255,7 +255,15 @@ export function compute(
         return { char: best.ch, cells, selCell: best, cancel: bd > cfg.cancel };
     }
 
-    // Regular cell: record visit and update root.
+    // Regular cell: record visit and update root. Landing on a cell also
+    // forgets visits below it, so returning to a parent (fa -> fu) hides
+    // the panels its child revealed (fi / fe / fo) until revisited. The
+    // center and the base cells sit above every other visit, so landing on
+    // one forgets all of them (ki -> ka hides kya; fu > fa > ka > fu does
+    // not bring fi back without fa).
+    if (best.kind === "center" || best.kind === "base") state.visited.clear();
+    const below = best.key + ".";
+    for (const k of state.visited) if (k.startsWith(below)) state.visited.delete(k);
     state.visited.add(best.key);
     if (best.kind === "base") state.rootDir = best.key as Dir;
     if (best.kind === "center") state.rootDir = null;
