@@ -19,9 +19,11 @@ export const OFF: Record<Dir, [number, number]> = {
 
 export const DIRS: Dir[] = ["u", "d", "ul", "ur", "dl", "dr"];
 
-export function pos(cx: number, cy: number, dir: Dir): { x: number; y: number } {
+// `hr` is the hexagon size to lay out with; OFF holds the offsets at HR.
+export function pos(cx: number, cy: number, dir: Dir, hr = HR): { x: number; y: number } {
     const [dx, dy] = OFF[dir];
-    return { x: cx + dx, y: cy + dy };
+    const s = hr / HR;
+    return { x: cx + dx * s, y: cy + dy * s };
 }
 
 export type Zone = Dir | "c";

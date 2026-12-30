@@ -7,6 +7,9 @@
     --popup-bg: #f4f5f7;
     --popup-line: #c8ccd4;
     --radius: 8px;
+    /* test/layout-fit.test.ts reads these two. */
+    --kb-pad: 3px;
+    --key-gap: 4px;
 }
 * {
     margin: 0;
@@ -87,16 +90,16 @@ body {
 }
 #keyboard {
     background: var(--kb-bg);
-    padding: 8px 6px calc(10px + env(safe-area-inset-bottom));
+    padding: 8px var(--kb-pad) calc(10px + env(safe-area-inset-bottom));
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
 }
 #kb-grid {
     display: grid;
-    grid-template-columns: 1fr 1.4fr 1.4fr 1.4fr 1fr;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     grid-template-rows: repeat(4, 52px);
-    gap: 6px;
+    gap: var(--key-gap);
 }
 .key {
     border-radius: 6px;
@@ -132,13 +135,15 @@ body {
     z-index: 100;
     display: none;
 }
-/* Flat-top regular hexagon: every cell is the same size, tiling with no gaps. */
+/* Flat-top regular hexagon: every cell is the same size, tiling with no gaps.
+   main.ts sets --hr to the size compute() used (Config.hr). */
 .pcell {
     position: absolute;
-    width: 62px;
-    height: 53.7px;
-    margin-left: -31px;
-    margin-top: -26.85px;
+    --hy: calc(var(--hr, 31px) * 0.8660254);
+    width: calc(var(--hr, 31px) * 2);
+    height: calc(var(--hy) * 2);
+    margin-left: calc(var(--hr, 31px) * -1);
+    margin-top: calc(var(--hy) * -1);
     clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);
     background: var(--popup-bg);
     color: #1c1c1e;

@@ -1,5 +1,5 @@
 // Selection-resolution engine (compute / buildCells / createState). Pure.
-import { DIRS, type Dir, pos } from "./geometry";
+import { DIRS, type Dir, HR, pos } from "./geometry";
 import {
     echar,
     elabel,
@@ -16,6 +16,9 @@ import {
 export interface Config {
     th: number;
     cancel: number;
+    // Hexagon size (center to vertex, px); HR when omitted. th and cancel are
+    // distances at HR and scale with it, so a smaller hr shrinks the whole
+    // gesture (display.ts fitHr() picks one that fits the screen).
     hr?: number;
 }
 
@@ -80,7 +83,7 @@ interface WorkingCell extends Cell {
 // several hops out from `parent` while still revealing it at the same
 // time as parent's other, single-hop children (uo used this to sit past
 // ue's position; unused while uo is removed from the layout).
-function expandBloom(cells: WorkingCell[], root: WorkingCell, st: State): void {
+function expandBloom(cells: WorkingCell[], root: WorkingCell, st: State, hr: number): void {
     const stack: WorkingCell[] = [root];
     while (stack.length) {
         const parent = stack.pop()!;
@@ -96,7 +99,7 @@ function expandBloom(cells: WorkingCell[], root: WorkingCell, st: State): void {
         for (const sd of solo ? [solo] : sds) {
             const e = sm[sd]!;
             let p = { x: parent.x, y: parent.y };
-            for (const dir of sd.split(".") as Dir[]) p = pos(p.x, p.y, dir);
+            for (const dir of sd.split(".") as Dir[]) p = pos(p.x, p.y, dir, hr);
             const key = parent.key + "." + sd;
             // A handaku hex (layout HS): a shift cell with no dir, so
             // landing on it leaves shiftDir alone. Hidden while the shift
@@ -156,7 +159,7 @@ function curRoot(st: State): string {
 //    shift hex or the char (handakuOnHex)
 //  - moving CANCEL px+ away from the selected cell (= not over any cell)
 //    means releasing commits nothing
-function buildCells(st: State): WorkingCell[] {
+function buildCells(st: State, hr: number): WorkingCell[] {
     const layer = layerOf(st);
     const base = st.row.base;
     const cells: WorkingCell[] = [];
@@ -173,7 +176,7 @@ function buildCells(st: State): WorkingCell[] {
     for (const dir of DIRS) {
         const e = layer[dir];
         if (e && !isShift(e)) {
-            const p = pos(st.cx, st.cy, dir);
+            const p = pos(st.cx, st.cy, dir, hr);
             cells.push({
                 key: dir,
                 ch: echar(e),
@@ -192,11 +195,11 @@ function buildCells(st: State): WorkingCell[] {
     for (const dir of ["u", "d"] as const) {
         const e = base[dir];
         if (isShift(e)) {
-            const p = pos(st.cx, st.cy, dir);
+            const p = pos(st.cx, st.cy, dir, hr);
             cells.push(shiftCell("sh:" + dir, p, e.shift, dir));
             // The hex tree takes the handaku hex's place (hi > up hex: pi).
             if (e.outer && st.shift && st.shiftDir === dir && st.handakuOnHex && !(dir === "u" && hexTree(st))) {
-                cells.push(shiftCell("sh:" + dir + "." + dir, pos(p.x, p.y, dir), e.outer));
+                cells.push(shiftCell("sh:" + dir + "." + dir, pos(p.x, p.y, dir, hr), e.outer));
             }
         }
     }
@@ -206,10 +209,10 @@ function buildCells(st: State): WorkingCell[] {
     const hex = hexTree(st);
     if (hex) {
         const h = cells.find((c) => c.key === "sh:u")!;
-        expandBloom(cells, { ...h, entry: { c: h.ch, sub: hex } }, st);
+        expandBloom(cells, { ...h, entry: { c: h.ch, sub: hex } }, st, hr);
     } else if (st.rootDir) {
         const root = cells.find((c) => c.key === st.rootDir);
-        if (root && subOf(root.entry)) expandBloom(cells, root, st);
+        if (root && subOf(root.entry)) expandBloom(cells, root, st, hr);
     }
 
     // Same-coordinate collisions favor the bloom over a shift hex or the
@@ -241,13 +244,16 @@ export function compute(
     y: number,
     cfg: Config = DEFAULT_CONFIG,
 ): ComputeResult {
-    let cells = buildCells(state);
+    const hr = cfg.hr ?? HR;
+    const th = (cfg.th * hr) / HR;
+    const cancel = (cfg.cancel * hr) / HR;
+    let cells = buildCells(state, hr);
 
     // Center dead zone: counts as landing on the center (see below), so a
     // fast finger that jumps straight into it still drops the bloom.
     let best: WorkingCell | null = null;
     let bd = Infinity;
-    if (Math.hypot(x - state.cx, y - state.cy) < cfg.th) {
+    if (Math.hypot(x - state.cx, y - state.cy) < th) {
         best = cells.find((c) => c.kind === "center") ?? null;
         bd = 0;
     }
@@ -280,13 +286,13 @@ export function compute(
                 for (const k of state.visited) if (k.startsWith("sh:")) state.visited.delete(k);
                 if (best.dir === "u" && state.rootDir) state.visited.add(best.key);
             } else if (!state.shift) state.shiftDir = null;
-            cells = buildCells(state);
+            cells = buildCells(state, hr);
             best = cells.find((c) => c.key === best!.key) || best;
         }
         best.ch = curRoot(state);
         best.lab = best.ch; // While held, show/commit the resolved char (ji / shi).
         state.lastSel = best.key;
-        return { char: best.ch, cells, selCell: best, cancel: bd > cfg.cancel };
+        return { char: best.ch, cells, selCell: best, cancel: bd > cancel };
     }
 
     // Regular cell: record visit and update root. Landing on a cell also
@@ -303,7 +309,7 @@ export function compute(
     if (best.kind === "base") state.rootDir = best.key as Dir;
     if (best.kind === "center") state.rootDir = null;
     // Re-expand: visiting may reveal a new bloom.
-    cells = buildCells(state);
+    cells = buildCells(state, hr);
     best = cells.find((c) => c.key === best!.key) || best;
     // Hint cells (e.g. a daku shortcut) stay masked behind their hint mark
     // until actually selected, then reveal their real char — same look as
@@ -312,5 +318,5 @@ export function compute(
         best.lab = best.ch;
     }
     state.lastSel = best.key;
-    return { char: best.ch, cells, selCell: best, cancel: bd > cfg.cancel };
+    return { char: best.ch, cells, selCell: best, cancel: bd > cancel };
 }
