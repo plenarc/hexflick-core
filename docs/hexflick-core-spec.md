@@ -95,9 +95,10 @@ export const ROWS: Record<RowKey, Row>;
 
 // ---- 幾何 ----
 export const OFF: Record<Dir, [number, number]>;
-export function pos(cx: number, cy: number, dir: Dir): { x: number; y: number };
+export function pos(cx: number, cy: number, dir: Dir, hr?: number): { x: number; y: number }; // hr = 六角形の大きさ(省略時 HR)
 
 // ---- 設定（旧グローバルを注入可能に）----
+// hr = 六角形の大きさ(中心から頂点まで。省略時 HR = 31px)。th と cancel は HR のときの距離で、hr に比例して縮む
 export interface Config { th: number; cancel: number; hr?: number }
 export const DEFAULT_CONFIG: Config; // { th: 26, cancel: 48 }
 
@@ -134,7 +135,7 @@ export function compute(
 ```
 
 - `compute` は `state` を破壊的に更新する（`shift/rootDir/handakuOnHex/visited/lastSel`）。これはプロトタイプと同じ設計。1ストロークで同一 State を使い回す。純粋性の観点では「State を明示的に受け渡す」ことで DOM 非依存を担保する（グローバル状態を持たない）。
-- 描画側は `compute()` の返す `cells` を、y 座標から `clampLift(cells, lift)` の値を引いて描く（指で隠れないよう上にずらす。画面の上端からははみ出さない）。判定は `cells` の座標そのまま、つまり指の位置で行う。`cx,cy` はキー中心のスクリーン座標を demo 側が与える。
+- 描画側は `compute()` の返す `cells` を、y 座標から `clampLift(cells, lift, 0, hr)` の値を引いて描く（指で隠れないよう上にずらす。画面の上端からははみ出さない）。判定は `cells` の座標そのまま、つまり指の位置で行う。`cx,cy` はキー中心のスクリーン座標を demo 側が与える。
 
 ---
 
@@ -379,6 +380,8 @@ export function compute(
 
 - core を import し、プロトタイプの描画・配線部分（`draw` / `start` / `move` / `end` / `abort` / PointerEvents）だけを持つ薄いUI。
 - キーボードレイアウトは 5列×4行（プロトタイプと同一）。最下段は space / wa / pn を含む。
+- キーは 5 列とも同じ幅で、画面の端まで詰める（端の余白 3px、隙間 4px。issue #27）。
+- 画面幅が狭いときは、フリック中のセルが左右にはみ出さない大きさまで六角形を縮める。大きさは `fitHr(いちばん外側のかなキーの中心から画面の端までの距離)` で決め、`compute(..., { th, cancel, hr })` に渡す。判定の距離も同じ割合で縮む。360px で幅 約 54px、約 413px 以上で元の 62px。`test/layout-fit.test.ts` が 320 / 360 / 390 / 412 / 430px で全キー × 到達できる全状態を確かめる。
 - 調整スライダー（TH / CANCEL）は残す。値を `compute(..., {th, cancel})` に渡す。
 - `touch-action: none`、`setPointerCapture` はそのまま。マウスでもタッチでも動くこと。
 - 出力欄・パスバーは demo 側の責務。

@@ -6,5 +6,8 @@ export default defineConfig({
     test: {
         include: ["test/**/*.test.ts"],
         environment: "node",
+        // Let test/layout-fit.test.ts read the demo's key sizes via `?raw`
+        // (Vitest otherwise hands CSS imports over as empty strings).
+        css: { include: [/demo\/style\.css/] },
     },
 });

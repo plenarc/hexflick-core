@@ -1,6 +1,6 @@
 // DOM wiring only (draw / start / move / end / abort / PointerEvents).
 // No input-resolution logic here -- that lives in ../src.
-import { clampLift, DEFAULT_LIFT } from "../src/display";
+import { clampLift, DEFAULT_LIFT, fitHr } from "../src/display";
 import { compute, createState, DEFAULT_CONFIG, type Config, type ComputeResult, type State } from "../src/engine";
 import { ROWS, type Row, type RowKey } from "../src/layout";
 
@@ -53,7 +53,21 @@ liftEl.oninput = () => {
     liftVal.textContent = lift + "px";
 };
 
+// The hexes shrink on narrow screens so that no flick leaves the screen.
+// One size for every key, measured per stroke (the window may be resized).
+function fitCells() {
+    const w = document.documentElement.clientWidth;
+    const rooms = [...kb.querySelectorAll<HTMLElement>("[data-row]")].map((k) => {
+        const r = k.getBoundingClientRect();
+        const cx = r.left + r.width / 2;
+        return Math.min(cx, w - cx);
+    });
+    cfg = { ...cfg, hr: fitHr(Math.min(...rooms)) };
+    popup.style.setProperty("--hr", cfg.hr + "px");
+}
+
 // ===== drawing =====
+const kb = document.getElementById("keyboard")!;
 const popup = document.getElementById("popup")!;
 function addCell(ch: string, x: number, y: number, cls: string) {
     const d = document.createElement("div");
@@ -66,7 +80,7 @@ function addCell(ch: string, x: number, y: number, cls: string) {
 function draw(state: State, info: ComputeResult) {
     popup.querySelectorAll(".pcell").forEach((e) => e.remove());
     popup.style.display = "block";
-    const dy = clampLift(info.cells, lift);
+    const dy = clampLift(info.cells, lift, 0, cfg.hr);
     for (const c of info.cells) {
         let cls = "";
         if (c.kind === "shift") {
@@ -90,6 +104,7 @@ let stroke: Stroke | null = null;
 const SHIFT_TAG: Record<string, string> = { daku: "゛", handaku: "゜", small: "小" };
 
 function start(keyEl: HTMLElement, row: Row, cx: number, cy: number) {
+    fitCells();
     const state = createState(row, cx, cy);
     keyEl.classList.add("pressed");
     const info = compute(state, cx, cy, cfg);
@@ -127,7 +142,6 @@ function abort() {
 }
 
 // ===== PointerEvents =====
-const kb = document.getElementById("keyboard")!;
 kb.addEventListener("pointerdown", (e) => {
     const k = (e.target as HTMLElement).closest<HTMLElement>(".key");
     if (!k || k.classList.contains("disabled")) return;
