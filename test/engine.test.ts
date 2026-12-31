@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import type { Dir } from "../src/geometry";
-import { pos } from "../src/geometry";
+import { HR, pos } from "../src/geometry";
 import { ROWS, type RowKey } from "../src/layout";
-import { compute, createState, DEFAULT_CONFIG, type Config } from "../src/engine";
+import { compute, createState, DEFAULT_CONFIG, type ComputeResult, type Config } from "../src/engine";
+import { formatLayout, formatStrokes, fullConfig, outcome, type StrokeCase } from "./vectors";
 
 // Test-only helpers matching spec §5: each case is driven as "row -> a
 // sequence of waypoint keys", interpolated in ~8 steps per leg like a real
@@ -12,11 +13,11 @@ import { compute, createState, DEFAULT_CONFIG, type Config } from "../src/engine
 // or one of its nested sub cells. Its absolute position is always
 // center + the sum of OFF[dir] along that path, regardless of which
 // character ends up occupying the slot at drive time.
-function keyPos(key: string): { x: number; y: number } {
+function keyPos(key: string, hr = HR): { x: number; y: number } {
     if (key === "c") return { x: 0, y: 0 };
     const dirPath = (key.startsWith("sh:") ? key.slice(3) : key).split(".") as Dir[];
     let p = { x: 0, y: 0 };
-    for (const dir of dirPath) p = pos(p.x, p.y, dir);
+    for (const dir of dirPath) p = pos(p.x, p.y, dir, hr);
     return p;
 }
 
@@ -33,18 +34,55 @@ function interpolate(
     return pts;
 }
 
-function drive(rowKey: RowKey, keys: string[], cfg: Config = DEFAULT_CONFIG, steps = 8) {
+// Every stroke run here is recorded and, at the end of this file, checked
+// against vectors/strokes.json (the shared test vectors for other ports).
+// `bun run vectors` rewrites the file.
+const strokes = new Map<string, StrokeCase>();
+let anyFailed = false;
+beforeEach(({ onTestFailed }) => {
+    onTestFailed(() => {
+        anyFailed = true;
+    });
+});
+
+function stroke(
+    id: string,
+    rowKey: RowKey,
+    points: { x: number; y: number }[],
+    cfg: Config,
+    how: Pick<StrokeCase, "keys" | "steps" | "note">,
+): ComputeResult {
     const state = createState(ROWS[rowKey], 0, 0);
-    let result = compute(state, 0, 0, cfg); // initial tap (finger down at center)
-    let current = { x: 0, y: 0 };
-    for (const key of keys) {
-        const target = keyPos(key);
-        for (const p of interpolate(current, target, steps)) {
-            result = compute(state, p.x, p.y, cfg);
-        }
-        current = target;
+    let result: ComputeResult | null = null;
+    for (const p of points) result = compute(state, p.x, p.y, cfg);
+    if (!result) throw new Error("a stroke needs at least the touch-down point");
+    if (!strokes.has(id)) {
+        strokes.set(id, {
+            id,
+            row: rowKey,
+            ...how,
+            config: fullConfig(cfg),
+            center: [0, 0],
+            points: points.map((p) => [p.x, p.y]),
+            expect: outcome(result),
+        });
     }
     return result;
+}
+
+function drive(rowKey: RowKey, keys: string[], cfg: Config = DEFAULT_CONFIG, steps = 8) {
+    const hr = cfg.hr ?? HR;
+    const points = [{ x: 0, y: 0 }]; // initial tap (finger down at center)
+    let current = { x: 0, y: 0 };
+    for (const key of keys) {
+        const target = keyPos(key, hr);
+        points.push(...interpolate(current, target, steps));
+        current = target;
+    }
+    let id = rowKey + ":" + (keys.length ? keys.join(">") : "tap");
+    if (hr !== HR) id += " hr=" + hr;
+    if (steps !== 8) id += " steps=" + steps;
+    return stroke(id, rowKey, points, cfg, { keys, steps });
 }
 
 describe("shift hex toggle (sa row)", () => {
@@ -309,12 +347,13 @@ describe("returning to the center hides the youon", () => {
         expect(subs(r)).toEqual([]);
     });
     it.each(YOUON_ROWS)("%s行: 左上>中心へ一気に戻っても拗音が消える", (row, want) => {
-        const state = createState(ROWS[row], 0, 0);
-        compute(state, 0, 0);
         const p = keyPos("ul");
-        for (const q of interpolate({ x: 0, y: 0 }, p, 8)) compute(state, q.x, q.y);
-        expect(youon(compute(state, p.x, p.y)).length).toBe(1);
-        const r = compute(state, 0, 0);
+        const toUl = [{ x: 0, y: 0 }, ...interpolate({ x: 0, y: 0 }, p, 8), p];
+        const held = stroke(row + ":ul (held)", row, toUl, DEFAULT_CONFIG, { note: "ul in 8 steps, then ul once more" });
+        expect(youon(held).length).toBe(1);
+        const r = stroke(row + ":ul>c (jump)", row, [...toUl, { x: 0, y: 0 }], DEFAULT_CONFIG, {
+            note: "ul in 8 steps, ul once more, then one jump to the center",
+        });
         expect(r.char).toBe(want);
         expect(subs(r)).toEqual([]);
     });
@@ -750,6 +789,25 @@ describe("ya brackets / wa / punctuation / space", () => {
     });
 });
 
+// display.ts fitHr() shrinks the hexes on a narrow screen; th and cancel
+// shrink with them, so the same finger path scaled down gives the same char.
+describe("smaller hexes (cfg.hr) scale the whole gesture", () => {
+    const small: Config = { ...DEFAULT_CONFIG, hr: 27 };
+    it.each([
+        ["sa", ["ul", "sh:u"], "じ", false],
+        ["sa", ["sh:u", "ul.u"], undefined, true],
+        ["ka", ["sh:u", "c"], "が", false],
+        ["ha", ["ul", "ul.ul", "ul.ul.ul"], "ぴ", false],
+        ["ha", ["sh:u", "ur", "ur.ur"], "ぺ", false],
+        ["ta", ["dl", "dl.ul", "dl.ul.u"], "づぁ", false],
+    ] as [RowKey, string[], string | undefined, boolean][])("%s %j at hr 27", (row, keys, want, cancel) => {
+        const r = drive(row, keys, small);
+        if (want) expect(r.char).toBe(want);
+        expect(r.cancel).toBe(cancel);
+        expect(drive(row, keys).cancel).toBe(cancel);
+    });
+});
+
 describe("static checks", () => {
     it("wa / pn / space have no d / dl / dr on the base layer (bottom-row keys)", () => {
         for (const key of ["wa", "pn", "space"] as const) {
@@ -772,5 +830,17 @@ describe("static checks", () => {
                 expect(result.cells.length).toBeGreaterThan(0);
             }
         }
+    });
+});
+
+describe("vectors/*.json", () => {
+    it("holds exactly the strokes driven above, with the same results", async () => {
+        // A failed test stops before its later strokes, so `bun run vectors`
+        // would write a file missing them.
+        expect(anyFailed, "fix the failing tests first").toBe(false);
+        await expect(formatStrokes([...strokes.values()])).toMatchFileSnapshot("../vectors/strokes.json");
+    });
+    it("layout.json holds the layout src/ runs on", async () => {
+        await expect(formatLayout()).toMatchFileSnapshot("../vectors/layout.json");
     });
 });
