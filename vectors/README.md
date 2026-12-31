@@ -79,6 +79,8 @@
 
 最後の点を判定したときの結果。
 
+`expect` に `cancel` しか無いケースは、最後の点が 2 つのセルからちょうど同じ距離にある。どちらが近いかは実行環境の丸めで変わる（Windows と Linux でも違う）ので、`cancel` だけを比べる。
+
 1. `char`: 指を離したときに入力する文字
 1. `cancel`: `true` なら指を離しても何も入力しない（このとき `char` は使わない）
 1. `sel`: 選ばれているセル
@@ -93,6 +95,6 @@
 
 1. `layout.json` を読んで配置を作る
 1. `strokes.json` の各ケースについて、`row` の配置と `center` で状態を作り、`points` を順に判定へ渡す
-1. 最後の結果を `expect` と比べる。`cells` は `key` で並べてから比べる
+1. 最後の結果を `expect` と比べる。`cells` は `key` で並べてから比べる。`expect` に `cancel` しか無ければ `cancel` だけ比べる
 
 `test/vectors.test.ts` が TypeScript で同じことをしている。

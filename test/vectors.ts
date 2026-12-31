@@ -23,6 +23,10 @@ export interface Outcome {
     cells: CellOut[];
 }
 
+// A stroke whose last point sits exactly as far from two cells keeps only
+// cancel: which cell is nearest then depends on the platform's rounding.
+export type Expect = Outcome | { cancel: boolean };
+
 export interface StrokeCase {
     id: string;
     row: RowKey;
@@ -35,7 +39,7 @@ export interface StrokeCase {
     center: [number, number];
     // Every compute() call in order, the touch-down first.
     points: [number, number][];
-    expect: Outcome;
+    expect: Expect;
 }
 
 export interface StrokesFile {
@@ -72,12 +76,12 @@ export function fullConfig(cfg: Config = DEFAULT_CONFIG): Required<Config> {
 
 // Runs a case from the JSON alone, the way a port would: the row comes
 // from layout.json, the input from the case.
-export function replay(c: StrokeCase, layout: LayoutFile): Outcome {
+export function replay(c: StrokeCase, layout: LayoutFile): Expect {
     const state = createState(layout.rows[c.row], c.center[0], c.center[1]);
     let r: ComputeResult | null = null;
     for (const [x, y] of c.points) r = compute(state, x, y, c.config);
     if (!r) throw new Error(c.id + ": no points");
-    return outcome(r);
+    return "char" in c.expect ? outcome(r) : { cancel: r.cancel };
 }
 
 // One line per field (points and cells stay on one line each) so a diff
@@ -86,7 +90,7 @@ export function formatStrokes(cases: StrokeCase[]): string {
     const one = (c: StrokeCase): string => {
         const fields = Object.entries(c).map(([k, v]) => {
             if (k !== "expect") return `      ${JSON.stringify(k)}: ${JSON.stringify(v)}`;
-            const e = Object.entries(v as Outcome).map(([ek, ev]) => `        ${JSON.stringify(ek)}: ${JSON.stringify(ev)}`);
+            const e = Object.entries(v as Expect).map(([ek, ev]) => `        ${JSON.stringify(ek)}: ${JSON.stringify(ev)}`);
             return `      "expect": {\n${e.join(",\n")}\n      }`;
         });
         return `    {\n${fields.join(",\n")}\n    }`;

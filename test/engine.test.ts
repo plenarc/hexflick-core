@@ -38,6 +38,10 @@ function interpolate(
 // against vectors/strokes.json (the shared test vectors for other ports).
 // `bun run vectors` rewrites the file.
 const strokes = new Map<string, StrokeCase>();
+// Strokes ending exactly as far from two cells (sa > up hex > ul.u is H
+// from both shi and the up hex): Math.hypot rounds that tie differently on
+// Windows and Linux, so only cancel goes into the JSON (see Expect).
+const TIES = new Set(["sa:sh:u>ul.u", "sa:sh:u>ul.u hr=27"]);
 let anyFailed = false;
 beforeEach(({ onTestFailed }) => {
     onTestFailed(() => {
@@ -64,7 +68,7 @@ function stroke(
             config: fullConfig(cfg),
             center: [0, 0],
             points: points.map((p) => [p.x, p.y]),
-            expect: outcome(result),
+            expect: TIES.has(id) ? { cancel: result.cancel } : outcome(result),
         });
     }
     return result;
