@@ -10,7 +10,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "vectors": "vitest run -u test/engine.test.ts && vitest run test/vectors.test.ts",
+    "vectors": "vitest run test/engine.test.ts -u && vitest run test/vectors.test.ts",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p demo/tsconfig.json"
   },
