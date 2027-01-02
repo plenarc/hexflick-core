@@ -1,28 +1,29 @@
 // DOM wiring only (draw / start / move / end / abort / PointerEvents).
-// No input-resolution logic here -- that lives in ../src.
+// No input-resolution logic here -- that lives in ../src (flicks) and
+// ./editor (text editing, the ⌫ / 空白 keys).
 import { clampLift, DEFAULT_LIFT, fitHr } from "../src/display";
 import { compute, createState, DEFAULT_CONFIG, type Config, type ComputeResult, type State } from "../src/engine";
 import { ROWS, type Row, type RowKey } from "../src/layout";
+import { deleteLeft, deleteRight, insert, moveLeft, moveRight, resolveUpFlick, type Doc } from "./editor";
 
 // ===== output =====
 const outEl = document.getElementById("output")!;
 const pathBar = document.getElementById("path-bar")!;
-let text = "";
+let doc: Doc = { before: "", after: "" };
 
 function render() {
-    outEl.textContent = text;
+    outEl.textContent = doc.before;
     const caret = document.createElement("span");
     caret.className = "caret";
-    outEl.appendChild(caret);
-    outEl.scrollTop = outEl.scrollHeight;
+    outEl.append(caret, doc.after);
+    caret.scrollIntoView({ block: "nearest" });
+}
+function edit(next: Doc) {
+    doc = next;
+    render();
 }
 function commit(ch: string) {
-    text += ch;
-    render();
-}
-function backspace() {
-    text = Array.from(text).slice(0, -1).join("");
-    render();
+    edit(insert(doc, ch));
 }
 render();
 
@@ -141,17 +142,68 @@ function abort() {
     pathBar.innerHTML = "&nbsp;";
 }
 
+// ===== ⌫ / 空白 keys =====
+// Decided on release, to tell a tap from an up flick.
+const UP_FLICK: Record<string, { tap: () => void; up: () => void }> = {
+    bs: { tap: () => edit(deleteLeft(doc)), up: () => edit(deleteRight(doc)) },
+    space: { tap: () => commit("　"), up: () => commit(" ") },
+};
+interface Press {
+    id: number;
+    act: string;
+    keyEl: HTMLElement;
+    guide: HTMLElement;
+    x: number;
+    y: number;
+    side: "tap" | "up" | null;
+}
+let press: Press | null = null;
+
+function startPress(keyEl: HTMLElement, act: string, id: number, x: number, y: number) {
+    endPress(); // A second finger came down before the first was lifted.
+    const guide = document.querySelector<HTMLElement>(`[data-guide="${act}"]`)!;
+    press = { id, act, keyEl, guide, x, y, side: null };
+    const r = keyEl.getBoundingClientRect();
+    guide.style.left = r.left + "px";
+    guide.style.top = r.top + "px";
+    guide.style.width = r.width + "px";
+    guide.style.display = "flex";
+    movePress(x, y);
+}
+// Lights up what releasing here would do: the key, the guide or neither.
+function movePress(x: number, y: number) {
+    if (!press) return;
+    press.side = resolveUpFlick(x - press.x, y - press.y, cfg.th);
+    press.keyEl.classList.toggle("pressed", press.side === "tap");
+    press.guide.classList.toggle("sel", press.side === "up");
+}
+function endPress() {
+    if (press?.side) UP_FLICK[press.act]![press.side]();
+    abortPress();
+}
+function abortPress() {
+    if (!press) return;
+    press.keyEl.classList.remove("pressed");
+    press.guide.style.display = "none";
+    press = null;
+}
+
 // ===== PointerEvents =====
 kb.addEventListener("pointerdown", (e) => {
     const k = (e.target as HTMLElement).closest<HTMLElement>(".key");
     if (!k || k.classList.contains("disabled")) return;
     e.preventDefault();
     const act = k.dataset.action;
+    if (act && UP_FLICK[act]) {
+        kb.setPointerCapture(e.pointerId);
+        startPress(k, act, e.pointerId, e.clientX, e.clientY);
+        return;
+    }
     if (act) {
         k.classList.add("pressed");
         setTimeout(() => k.classList.remove("pressed"), 120);
-        if (act === "bs") backspace();
-        if (act === "space") commit(" ");
+        if (act === "left") edit(moveLeft(doc));
+        if (act === "right") edit(moveRight(doc));
         if (act === "enter") commit("\n");
         return;
     }
@@ -162,14 +214,29 @@ kb.addEventListener("pointerdown", (e) => {
     start(k, ROWS[rowKey], r.left + r.width / 2, r.top + r.height / 2);
 });
 kb.addEventListener("pointermove", (e) => {
+    if (e.pointerId === press?.id) {
+        e.preventDefault();
+        movePress(e.clientX, e.clientY);
+        return;
+    }
     if (!stroke) return;
     e.preventDefault();
     move(e.clientX, e.clientY);
 });
 kb.addEventListener("pointerup", (e) => {
+    if (e.pointerId === press?.id) {
+        e.preventDefault();
+        movePress(e.clientX, e.clientY);
+        endPress();
+        return;
+    }
     if (!stroke) return;
     e.preventDefault();
     end();
 });
-kb.addEventListener("pointercancel", abort);
-window.addEventListener("blur", abort);
+function abortAll() {
+    abort();
+    abortPress();
+}
+kb.addEventListener("pointercancel", abortAll);
+window.addEventListener("blur", abortAll);

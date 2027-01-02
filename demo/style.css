@@ -46,6 +46,7 @@ body {
     font-size: 20px;
     line-height: 1.6;
     overflow-y: auto;
+    scroll-padding: 12px;
     word-break: break-all;
     white-space: pre-wrap;
     min-height: 72px;
@@ -53,6 +54,7 @@ body {
 #output .caret {
     display: inline-block;
     width: 2px;
+    margin-right: -2px; /* takes no room, so the text stays put as it moves */
     height: 1.2em;
     background: var(--accent);
     vertical-align: text-bottom;
@@ -123,8 +125,17 @@ body {
 .key.pressed {
     background: #e4e9f5;
 }
-.key.tall {
-    grid-row: span 2;
+.icon {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.icon.bold {
+    stroke-width: 3;
 }
 
 #popup {
@@ -134,6 +145,48 @@ body {
     pointer-events: none;
     z-index: 100;
     display: none;
+}
+/* Shown above the ⌫ / 空白 key while it is held: what an up flick does.
+   main.ts puts it on the key's top edge, as wide as the key. */
+.guide {
+    position: fixed;
+    transform: translateY(-100%);
+    pointer-events: none;
+    z-index: 100;
+    display: none;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+    padding-bottom: var(--key-gap);
+}
+.guide .cell {
+    width: 100%;
+    height: 52px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--popup-bg);
+    color: var(--key-fg);
+    box-shadow: 0 0 0 1px var(--popup-line) inset;
+}
+.guide .label {
+    visibility: hidden;
+    padding: 4px 8px;
+    border: 1px solid var(--key-fg);
+    border-radius: 6px;
+    background: var(--key-bg);
+    color: var(--key-fg);
+    font-size: 18px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.guide.sel .cell {
+    background: var(--accent);
+    color: #fff;
+}
+.guide.sel .label {
+    visibility: visible;
 }
 /* Flat-top regular hexagon: every cell is the same size, tiling with no gaps.
    main.ts sets --hr to the size compute() used (Config.hr). */
