@@ -793,6 +793,46 @@ describe("ya brackets / wa / punctuation / space", () => {
     });
 });
 
+describe("number keypad", () => {
+    it.each(["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"])("%s is tap only", (d) => {
+        const r = drive(("n" + d) as RowKey, []);
+        expect(r.char).toBe(d);
+        expect(r.cells.map((c) => c.key)).toEqual(["c"]);
+    });
+    it.each([
+        ["star", [], "*"],
+        ["star", ["ul"], "+"],
+        ["star", ["u"], "-"],
+        ["star", ["ur"], "/"],
+    ] as [RowKey, string[], string][])("%s %j is %s", (row, keys, want) => {
+        const r = drive(row, keys);
+        expect(r.char).toBe(want);
+        expect(r.cancel).toBe(false);
+        expect(r.cells.map((c) => c.key).sort()).toEqual(["c", "u", "ul", "ur"]);
+    });
+    it.each([
+        [[], "#"],
+        [["ul"], "'"],
+        [["ul", "ul.u"], '"'],
+        [["u"], "."],
+        [["u", "u.u"], ","],
+        [["ur"], ":"],
+        [["ur", "ur.u"], ";"],
+        [["ul", "c"], "#"],
+        // To a sub cell without passing its own char.
+        [["ul", "ul.u", "u.u"], ","],
+        [["ul", "ul.u", "u.u", "ur.u"], ";"],
+    ] as [string[], string][])("hash %j is %s, with every cell shown", (keys, want) => {
+        const r = drive("hash", keys);
+        expect(r.char).toBe(want);
+        expect(r.cancel).toBe(false);
+        expect(r.cells.map((c) => c.ch).sort()).toEqual([..."#'\".,:;"].sort());
+    });
+    it("sliding far off a digit cancels", () => {
+        expect(drive("n5", ["u"]).cancel).toBe(true);
+    });
+});
+
 // display.ts fitHr() shrinks the hexes on a narrow screen; th and cancel
 // shrink with them, so the same finger path scaled down gives the same char.
 describe("smaller hexes (cfg.hr) scale the whole gesture", () => {
@@ -813,8 +853,8 @@ describe("smaller hexes (cfg.hr) scale the whole gesture", () => {
 });
 
 describe("static checks", () => {
-    it("wa / pn / space have no d / dl / dr on the base layer (bottom-row keys)", () => {
-        for (const key of ["wa", "pn", "space"] as const) {
+    it("wa / pn / space / star / n0 / hash have no d / dl / dr on the base layer (bottom-row keys)", () => {
+        for (const key of ["wa", "pn", "space", "star", "n0", "hash"] as const) {
             const base = ROWS[key].base;
             expect(base.d).toBeUndefined();
             expect(base.dl).toBeUndefined();

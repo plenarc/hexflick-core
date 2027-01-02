@@ -43,6 +43,9 @@ export interface Row {
     daku?: Layer;
     handaku?: Layer;
     small?: Layer;
+    // true: every base cell's sub map shows from the touch-down on, with no
+    // visit needed (hash).
+    open?: boolean;
 }
 
 export type RowKey =
@@ -57,7 +60,20 @@ export type RowKey =
     | "ra"
     | "wa"
     | "pn"
-    | "space";
+    | "space"
+    // The number keypad.
+    | "n1"
+    | "n2"
+    | "n3"
+    | "n4"
+    | "n5"
+    | "n6"
+    | "n7"
+    | "n8"
+    | "n9"
+    | "n0"
+    | "star"
+    | "hash";
 
 const SH = (s: ShiftType, outer?: ShiftType): Entry => (outer ? { shift: s, outer } : { shift: s });
 // Handaku hex: placed in a voiced char's sub map, it appears once that
@@ -281,6 +297,34 @@ export const ROWS: Record<RowKey, Row> = {
             ul: { c: "゛", sub: { u: "゜" } },
             ur: { c: "・", sub: { u: "･" } },
         },
+    },
+    // Number keypad, all half-width. The digits are tap only.
+    n1: { base: { c: "1" } },
+    n2: { base: { c: "2" } },
+    n3: { base: { c: "3" } },
+    n4: { base: { c: "4" } },
+    n5: { base: { c: "5" } },
+    n6: { base: { c: "6" } },
+    n7: { base: { c: "7" } },
+    n8: { base: { c: "8" } },
+    n9: { base: { c: "9" } },
+    n0: { base: { c: "0" } },
+    star: {
+        base: {
+            c: "*",
+            ul: "+",
+            u: "-",
+            ur: "/",
+        },
+    },
+    hash: {
+        base: {
+            c: "#",
+            ul: { c: "'", sub: { u: '"' } },
+            u: { c: ".", sub: { u: "," } },
+            ur: { c: ":", sub: { u: ";" } },
+        },
+        open: true,
     },
 };
 

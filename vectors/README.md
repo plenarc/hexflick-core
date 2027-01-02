@@ -31,6 +31,7 @@
 1. `hint`: シフトHEXと、乗るまで伏せてあるセルに出す記号
 1. `defaultConfig`: 判定距離の既定値。意味は下の `config` と同じ
 1. `rows`: 行ごとの配置。形は `src/layout.ts` の `Row` / `Layer` / `Entry` 型と同じ
+    1. `open: true` の行（`hash`）は、指を置いた時点から、中心のまわりのセルすべての `sub` を出す（ふつうは乗ったセルの `sub` だけ）
     1. `Entry` は文字列、`{ c, lab?, hint?, solo?, sub?, hex? }`、`{ shift, outer? }` のどれか。各項目の意味は `src/layout.ts` の型のコメントを参照
     1. `sub` / `hex` のキーは方向。`"d.dr"` のように `.` でつなぐと、その順に複数マス先
 
