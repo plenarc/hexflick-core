@@ -10,6 +10,7 @@
 ## 開発
 
 bun のバージョンは `mise.toml` で固定している。
+Orca で新しいワークスペースを作ると、`orca.yaml` の setup が `bun install --frozen-lockfile` まで済ませる。
 
 ```sh
 mise install      # bun を入れる

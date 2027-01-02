@@ -1,0 +1,5 @@
+# Orca のワークスペース設定: https://github.com/stablyai/orca/blob/main/docs/site/content/docs/model/orca-yaml.mdx
+# setup は Windows では .cmd、WSL / macOS / Linux では Bash で動くので、両方で通る 1 行にする
+scripts:
+  setup: mise exec -- bun install --frozen-lockfile
+setupAgentStartupPolicy: wait-for-setup
