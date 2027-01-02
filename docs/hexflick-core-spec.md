@@ -26,7 +26,9 @@ hexflick-core/
 │   ├── engine.ts        # 選択解決エンジン（純粋）: compute / buildCells など
 │   └── index.ts         # 公開API re-export
 ├── test/
-│   └── engine.test.ts   # 後述のテストベクタ
+│   ├── engine.test.ts   # 後述のテストベクタ
+│   └── vectors.test.ts  # vectors/*.json だけでテストベクタを再生する
+├── vectors/             # テストベクタと配置の JSON（ほかの言語の実装と共用）
 ├── demo/                # = hexflick-web。coreを読み込むブラウザデモ
 │   ├── index.html
 │   ├── main.ts          # DOM描画・PointerEvents配線のみ（ロジックは持たない）
@@ -201,6 +203,8 @@ export function compute(
 ## 5. テストベクタ（移植の正解。`test/engine.test.ts` に実装）
 
 各ケースは「行 → 中継点の方向列」を順に `compute` へ流し（実指のように補間して8ステップ程度）、最終 `char` と `cancel` を検証する。方向オフセットは `OFF` を積み上げて絶対座標にする（親の位置＋子方向）。`A(...)` は複数方向の合成。
+
+テストで動かしたストローク（座標の列・設定値・期待する結果）と配置の全データは `vectors/*.json` に書き出してあり、ほかの言語の実装はこれを読んで同じテストができる。形式は `vectors/README.md`。
 
 ### シフトHEXのトグル・先出し抑制
 | 操作 | 期待 char | cancel |
