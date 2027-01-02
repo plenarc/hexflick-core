@@ -9,12 +9,50 @@
 
 ## 開発
 
-bun のバージョンは `mise.toml` で固定している。
+### 前提条件
+
+このプロジェクトは、パッケージ管理とスクリプトの実行に [bun](https://bun.com/) を使っている。
+bun は下の手順の `mise install` で入るので、先に自分で入れておく必要はない。
+
+1. [mise](https://mise.jdx.dev/) が入っていること。mise は開発ツールのバージョンをプロジェクトごとに揃えるツールで、ここでは bun を入れるのに使う
+1. OS は macOS 13.0 以降、または Windows 10 バージョン 1809 以降（[bun の動作条件](https://bun.com/docs/installation)）
+
+mise の入れ方（公式の推奨。ほかの方法は [Installing mise](https://mise.jdx.dev/installing-mise.html) を参照）:
+
+```sh
+# macOS
+curl -fsSL https://mise.run | sh
+```
+
+```powershell
+# Windows (PowerShell 5.1 以降)
+irm https://mise.run/powershell | iex
+```
+
+### mise をシェルで有効にする
+
+`mise install` の前に、次の 1 行をシェルの設定ファイルに足して、シェルを開き直す。有効にしていないと、`mise install` の後も `bun` が見つからない。
+
+```sh
+# macOS (zsh): ~/.zshrc
+eval "$(~/.local/bin/mise activate zsh)"
+```
+
+```powershell
+# Windows (PowerShell): $PROFILE
+(& mise activate pwsh) | Out-String | Invoke-Expression
+```
+
+有効にしない場合は、`bun` の前に `mise exec --` を付ける（例: `mise exec -- bun run dev`）。
+
+### 手順
+
+`mise install` で、`mise.toml` に固定したバージョンの bun がインストールされる。続く `bun install` は、その bun で依存パッケージを入れる。
 Orca で新しいワークスペースを作ると、`orca.yaml` の setup が `bun install --frozen-lockfile` まで済ませる。
 
 ```sh
-mise install      # bun を入れる
-bun install
+mise install      # mise.toml で固定した bun をインストールする
+bun install       # 依存パッケージを入れる
 bun run dev       # デモを起動
 bun run test      # vitest (bun test だと bun 内蔵のテストランナーになる)
 bun run typecheck
