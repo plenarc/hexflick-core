@@ -88,7 +88,8 @@ function expandBloom(cells: WorkingCell[], root: WorkingCell, st: State, hr: num
     while (stack.length) {
         const parent = stack.pop()!;
         const sm = subOf(parent.entry);
-        if (!sm || !st.visited.has(parent.key)) continue;
+        // In an open row (layout Row.open) the base cells need no visit.
+        if (!sm || !(st.visited.has(parent.key) || (st.row.open && parent.kind === "base"))) continue;
         // A visited solo child (layout Entry.solo) shows without its
         // siblings (hi > bi hides hya / hyu / hyo).
         const sds = Object.keys(sm);
@@ -148,7 +149,8 @@ function curRoot(st: State): string {
 //  - every cell has an absolute position on the hex grid; the cell nearest
 //    the finger is selected
 //  - sub (youon / gairaion) cells only appear/select once their parent
-//    cell has actually been visited
+//    cell has actually been visited; in an open row (layout Row.open) the
+//    base cells' sub cells are there from the start
 //  - the shift hexes (center's u/d) are permanent; landing on one toggles
 //    the layer (re-shift), and that instant's selection is "current root
 //    char after the shift" (e.g. shi -> ji, ke -> ge)
@@ -210,9 +212,9 @@ function buildCells(st: State, hr: number): WorkingCell[] {
     if (hex) {
         const h = cells.find((c) => c.key === "sh:u")!;
         expandBloom(cells, { ...h, entry: { c: h.ch, sub: hex } }, st, hr);
-    } else if (st.rootDir) {
-        const root = cells.find((c) => c.key === st.rootDir);
-        if (root && subOf(root.entry)) expandBloom(cells, root, st, hr);
+    } else {
+        const roots = cells.filter((c) => c.kind === "base" && (st.row.open || c.key === st.rootDir));
+        for (const root of roots) expandBloom(cells, root, st, hr);
     }
 
     // Same-coordinate collisions favor the bloom over a shift hex or the

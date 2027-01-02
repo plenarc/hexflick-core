@@ -3,7 +3,7 @@
 // ./editor (text editing, the ⌫ / 空白 keys).
 import { clampLift, DEFAULT_LIFT, fitHr } from "../src/display";
 import { compute, createState, DEFAULT_CONFIG, type Config, type ComputeResult, type State } from "../src/engine";
-import { ROWS, type Row, type RowKey } from "../src/layout";
+import { elabel, isShift, ROWS, type Row, type RowKey } from "../src/layout";
 import { deleteLeft, deleteRight, insert, moveLeft, moveRight, resolveUpFlick, type Doc } from "./editor";
 
 // ===== output =====
@@ -142,6 +142,38 @@ function abort() {
     pathBar.innerHTML = "&nbsp;";
 }
 
+// ===== あ1 key =====
+// Swaps the middle three columns between kana and numbers. A stroke already
+// under way keeps the row it started on.
+const charKeys = [...kb.querySelectorAll<HTMLElement>("[data-row]")].map((el) => ({
+    el,
+    kana: { row: el.dataset.row!, label: el.textContent },
+    num: { row: el.dataset.num!, label: ROWS[el.dataset.num as RowKey].base.c },
+}));
+let mode: "kana" | "num" = "kana";
+// Prints what the upward flicks give along the key's top edge (* and #).
+function addFlicks(el: HTMLElement, row: Row) {
+    const es = [row.base.ul, row.base.u, row.base.ur];
+    if (!es.some(Boolean)) return;
+    const box = document.createElement("div");
+    box.className = "flicks";
+    for (const e of es) {
+        const s = document.createElement("span");
+        if (e && !isShift(e)) s.textContent = elabel(e);
+        box.append(s);
+    }
+    el.append(box);
+}
+function toggleMode() {
+    mode = mode === "kana" ? "num" : "kana";
+    for (const k of charKeys) {
+        k.el.dataset.row = k[mode].row;
+        k.el.textContent = k[mode].label;
+        if (mode === "num") addFlicks(k.el, ROWS[k.num.row as RowKey]);
+    }
+    kb.querySelectorAll(".mode").forEach((e) => e.classList.toggle("on"));
+}
+
 // ===== ⌫ / 空白 keys =====
 // Decided on release, to tell a tap from an up flick.
 const UP_FLICK: Record<string, { tap: () => void; up: () => void }> = {
@@ -204,6 +236,7 @@ kb.addEventListener("pointerdown", (e) => {
         setTimeout(() => k.classList.remove("pressed"), 120);
         if (act === "left") edit(moveLeft(doc));
         if (act === "right") edit(moveRight(doc));
+        if (act === "mode") toggleMode();
         if (act === "enter") commit("\n");
         return;
     }

@@ -90,9 +90,11 @@ export type ShiftType = 'daku' | 'handaku' | 'small';
 
 export interface Layer { c: string; lab?: string;
   u?: Entry; d?: Entry; ul?: Entry; ur?: Entry; dl?: Entry; dr?: Entry; }
-export interface Row { base: Layer; daku?: Layer; handaku?: Layer; small?: Layer; }
+export interface Row { base: Layer; daku?: Layer; handaku?: Layer; small?: Layer;
+  open?: boolean; }  // true = 触れた時点から全 base セルの sub を出す (hash)
 export type RowKey =
-  'a'|'ka'|'sa'|'ta'|'na'|'ha'|'ma'|'ya'|'ra'|'wa'|'pn'|'space';
+  'a'|'ka'|'sa'|'ta'|'na'|'ha'|'ma'|'ya'|'ra'|'wa'|'pn'|'space'|
+  'n1'|'n2'|'n3'|'n4'|'n5'|'n6'|'n7'|'n8'|'n9'|'n0'|'star'|'hash';  // 数字キーパッド
 export const ROWS: Record<RowKey, Row>;
 
 // ---- 幾何 ----
@@ -145,6 +147,7 @@ export function compute(
 
 1. **最近傍セル方式**: 角度ではなく、指に最も近いセルを選ぶ。中心・親セルには `CBIAS`(=8px) の距離優遇。
 2. **訪問制約**: `sub`（拗音・外来音）は親を実際に踏んだ後（`visited` に親key）だけ出現・選択可。未訪問の子座標で離すとキャンセル。
+   - **例外（`Row.open`）**: `open: true` の行（`hash`）では、触れた時点から、すべての base セルの子が出ていて選べる。中心へ戻っても消えない。
    - **戻ると消える**: セルに乗ると、そのセルより先の訪問を忘れる。指が親のセルへ戻ると、子を踏んで追加で出したパネルは消え、子にもう一度乗るとまた出る（た>つ>つぁ>つ で づぁ が消え、もう一度 つぁ に乗るとまた出る）。
      - 中心と base セルはすべての訪問の手前にあるので、乗るとそれまでの訪問をすべて忘れる。か>き>中心 で きゃ などが消え、つ>つぁ>中心>つ では つぁ を踏み直すまで づぁ は出ない。
      - 中心の不感帯（`th` の内側）に入ったときも中心に乗ったものとして扱う。実機では指が速く動くと、き から途中のイベント無しで不感帯へ飛び込むことがあるため。
@@ -195,7 +198,7 @@ export function compute(
    - 以前の た>濁点>づ>左下 = ヅァ（カタカナ）は無くし、づぁ に置き換えた。た>濁点>づ には子を出さない。
    - 画面からのはみ出し（つぁ・づ・づぁ が た の 2 つ左に出る）は issue #27 で扱う。
 8. **配置ルール**: `sub` は「中心へ戻る方向」と「隣接文字の方向」を避け外側の空きへ置く。ul コーナーの空きは dl/ul/u の3つ、など。中心セルは dedup で保護（bloom に潰させない）。
-9. **最下段制約**: 最下段キー（space/wa/pn）は d/dl/dr フリックが指で隠れて不可。これらの行に下方向エントリを持たせない（レイアウト側の制約。engine 側の特別扱いは不要）。
+9. **最下段制約**: 最下段キー（space/wa/pn と、数字の star/n0/hash）は d/dl/dr フリックが指で隠れて不可。これらの行に下方向エントリを持たせない（レイアウト側の制約。engine 側の特別扱いは不要）。
 10. **表示/入力の分離**: `lab`(表示) と `ch`(入力) を分離。全角空白は `ch='　', lab='␣'`、半角は `ch=' ', lab='␣'`。
 
 ---
@@ -373,7 +376,7 @@ export function compute(
 | タップのみ | (各行の中心文字) | false |
 
 ### 静的検査
-- `wa` / `pn` / `space` の base に `d` / `dl` / `dr` エントリが**無い**こと。
+- `wa` / `pn` / `space` / `star` / `n0` / `hash` の base に `d` / `dl` / `dr` エントリが**無い**こと。
 - 全行×全シフト方向で `compute` が例外を投げず、`cells.length > 0` であること。
 
 > 補足: これらのケースはプロトタイプ開発時のシミュレーションで全て通過済み。移植後も同じ結果になれば挙動が保存されている。
@@ -383,7 +386,7 @@ export function compute(
 ## 6. web デモ（`demo/`）の要件
 
 - core を import し、プロトタイプの描画・配線部分（`draw` / `start` / `move` / `end` / `abort` / PointerEvents）だけを持つ薄いUI。
-- キーボードレイアウトは 5列×4行（プロトタイプと同一）。最下段は space / wa / pn を含む。
+- キーボードレイアウトは 5列×4行（プロトタイプと同一）。最下段は space / wa / pn を含む。左列 3 段目の「あ1」で、中央 3 列を数字（最下段は star / n0 / hash）に切り替える。
 - キーは 5 列とも同じ幅で、画面の端まで詰める（端の余白 3px、隙間 4px。issue #27）。
 - 画面幅が狭いときは、フリック中のセルが左右にはみ出さない大きさまで六角形を縮める。大きさは `fitHr(いちばん外側のかなキーの中心から画面の端までの距離)` で決め、`compute(..., { th, cancel, hr })` に渡す。判定の距離も同じ割合で縮む。360px で幅 約 54px、約 413px 以上で元の 62px。`test/layout-fit.test.ts` が 320 / 360 / 390 / 412 / 430px で全キー × 到達できる全状態を確かめる。
 - 調整スライダー（TH / CANCEL）は残す。値を `compute(..., {th, cancel})` に渡す。
